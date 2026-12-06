@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="10 ta AI agent ishlaydigan virtual tahlil ofisi: aksiya bo‘yicha manbali, sanali va risklarni qamrab olgan hisobot. Savdo tavsiyasi emas.">
+<title>AI Stock Market Analysts Office</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500&amp;display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<a class="skip" href="#" data-act="skip">Asosiy mazmunga o‘tish</a>
+<div class="shell">
+  <header class="rail">
+    <a class="brand" href="#markaz" aria-label="AI Stock Market Analysts Office — boshqaruv markazi">
+      <svg viewBox="0 0 34 34" aria-hidden="true" focusable="false"><rect x="1" y="1" width="32" height="32" rx="8" fill="#ff2e7e"/><path d="M7 24.5l6-6.5 5 4 9-10" fill="none" stroke="#06222e" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="27" cy="12" r="2.4" fill="#06222e"/></svg>
+      <span><b>AI tahlilchilar ofisi</b><small>AI Stock Market Analysts Office</small></span>
+    </a>
+    <nav class="nav" id="nav" aria-label="Bo‘limlar"></nav>
+    <div class="rail-foot" id="railFoot"></div>
+  </header>
+  <main id="main" tabindex="-1" aria-live="off"></main>
+</div>
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="dr-title" hidden></aside>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<noscript><p style="padding:24px">Bu prototip ishlashi uchun JavaScript yoqilgan bo‘lishi kerak.</p></noscript>
+<script src="js/core/util.js"></script>
+<script src="js/core/indicators.js"></script>
+<script src="js/core/patterns.js"></script>
+<script src="js/core/quant.js"></script>
+<script src="js/core/risk.js"></script>
+<script src="js/data/csv.js"></script>
+<script src="js/data/simulation.js"></script>
+<script src="js/data/providers.js"></script>
+<script src="js/agents/base.js"></script>
+<script src="js/agents/data-agents.js"></script>
+<script src="js/agents/market-agents.js"></script>
+<script src="js/agents/synthesis.js"></script>
+<script src="js/agents/orchestrator.js"></script>
+<script src="js/agents/report.js"></script>
+<script src="js/ai/claude.js"></script>
+<script src="js/ui/dom.js"></script>
+<script src="js/ui/charts.js"></script>
+<script src="js/ui/views-a.js"></script>
+<script src="js/ui/views-b.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
