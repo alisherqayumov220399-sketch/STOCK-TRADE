@@ -89,6 +89,7 @@ test('parseInsights: insights[] dan sana va tur', () => {
 });
 
 test('ibkr.load: to‘liq oqim, faqat o‘qish vositalari chaqiriladi', async () => {
+  PV.resetCaps();
   const calls = [];
   const hist = columnar(300);
   globalThis.claude = {
@@ -121,4 +122,59 @@ test('ibkr.load: to‘liq oqim, faqat o‘qish vositalari chaqiriladi', async ()
   assert.ok(calls.every((t) => PV.ibkr.TOOLS.includes(t)), 'faqat e’lon qilingan o‘qish vositalari');
   assert.ok(!calls.some((t) => /order|alert|watchlist/i.test(t)));
   delete globalThis.claude;
+  PV.resetCaps();
+});
+
+// ---- Haqiqiy IBKR javoblari bilan to‘liq oqim (tests/fixtures/ibkr-aapl-real.json) ----
+import fs from 'node:fs';
+const REAL = JSON.parse(fs.readFileSync(new URL('./fixtures/ibkr-aapl-real.json', import.meta.url), 'utf8'));
+
+test('haqiqiy javoblar: parse, SPY tanlovi, priorClose', () => {
+  const bars = PV.normalizeBars(REAL.history);
+  assert.equal(bars.length, 62);
+  assert.equal(bars[61].t, Date.UTC(2026, 11, 4));
+  assert.equal(bars[61].c, 345.87);
+  assert.equal(bars[0].t, Date.UTC(2026, 8, 9), 'yozgi vaqt (13:30Z) ham to‘g‘ri kunga tushadi');
+  const spy = PV.pickContract(REAL.spySearch, 'SPY', 'NASDAQ');
+  assert.equal(spy.conid, 756733);
+  assert.equal(spy.exchange, 'ARCA');
+  const s = PV.parseSnapshot(REAL.snapshot, 265598);
+  assert.equal(s.priorClose, 345.87);
+  assert.equal(s.status, 'REALTIME');
+  assert.equal(s.isClose, false);
+});
+
+test('haqiqiy javoblar: 10 agent to‘liq ishlaydi, halol cheklovlar bilan', async () => {
+  PV.resetCaps();
+  globalThis.claude = {
+    use: async () => ({
+      listTools: async () => ({ servers: [{ server: PV.ibkr.SERVER, authStatus: 'ok' }] }),
+      callTool: async (srv, tool, input) => {
+        if (tool === 'search_contracts') return { payload: { results: [{ underlying_contract_id: 265598, exchange: 'NASDAQ', symbol: 'AAPL', description: 'APPLE INC', country_code: 'US', sections: [{ security_type: 'STK' }] }] } };
+        if (tool === 'get_price_history') return { payload: REAL.history };
+        if (tool === 'get_price_snapshot') return { payload: REAL.snapshot };
+        if (tool === 'search_earnings_insights') return { payload: { insights: [] } };
+        throw new Error(tool);
+      },
+    }),
+  };
+  const req = { ticker: 'AAPL', market: 'NASDAQ', benchmark: '', period: '3m', horizon: 'medium', provider: 'ibkr' };
+  const ds = await PV.ibkr.load(req, {}, null);
+  delete globalThis.claude;
+  PV.resetCaps();
+  assert.equal(ds.bars.length, 62, 'haqiqiy tarix ishlatildi');
+  assert.equal(ds.snapshot.priorClose, 345.87);
+  const { SETTINGS } = await import('./helpers/client.js');
+  const run = await AIO.orch.run({ ds, req, settings: SETTINGS, limits: { sample: false, fx: 1 }, portfolio: [], portSeries: {}, providerName: PV.ibkr.name });
+  const st = Object.fromEntries(Object.entries(run.res).map(([k, v]) => [k, v.status]));
+  assert.equal(Object.keys(st).length, 10, JSON.stringify(st));
+  assert.ok(Object.values(st).every((x) => x === 'done' || x === 'needs_data'), JSON.stringify(st));
+  assert.equal(run.res.validator.data.simulated, false);
+  assert.ok(run.res.validator.data.checks.some((c) => c.id === 'quote'));
+  const rep = AIO.report.build(run);
+  const txt = JSON.stringify(rep);
+  assert.ok(!/NaN|undefined|\[object Object\]/.test(txt), 'hisobotda buzilgan qiymat yo‘q');
+  assert.ok(!/100% aniq|kafolatlangan daromad/i.test(txt));
+  assert.ok(/IBKR|Interactive Brokers/.test(txt), 'manba ko‘rsatilgan');
+  console.log('agent holatlari:', JSON.stringify(st), '| sifat:', run.res.validator.data.score, '| ishonch chegarasi:', run.res.validator.data.cap.toFixed(2), '| bosh xulosa:', run.res.lead.headline);
 });

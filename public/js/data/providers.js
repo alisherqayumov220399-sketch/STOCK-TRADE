@@ -20,6 +20,10 @@
     }
     return capCache[name];
   };
+  /** Faqat testlar uchun: keshlangan imkoniyatlarni tozalash. */
+  PV.resetCaps = () => {
+    for (const k of Object.keys(capCache)) delete capCache[k];
+  };
 
   /* ---------- 1. Simulyatsiya ---------- */
   PV.simulation = {
@@ -313,7 +317,7 @@
     const stRaw = g('top-status');
     const status = typeof stRaw === 'string' ? stRaw : stRaw && typeof stRaw === 'object' && stRaw.status ? String(stRaw.status) : null;
     const pcRaw = g('prior-close');
-    const prior = fin(pcRaw && typeof pcRaw === 'object' ? pcRaw.price ?? pcRaw.value : pcRaw);
+    const prior = fin(pcRaw && typeof pcRaw === 'object' ? pcRaw.priorClose ?? pcRaw.prior_close ?? pcRaw.price ?? pcRaw.value : pcRaw); // real javob: {"priorClose": 345.87}
     const ms = g('misc-statistics') || {};
     const hv = g('historical-vol') || {};
     const dy = g('dividend-yield') || {};
