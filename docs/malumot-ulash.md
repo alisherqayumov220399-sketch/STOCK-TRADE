@@ -24,19 +24,22 @@ Bu rejim connector’ni **faqat o‘qish uchun** ishlatadi. Sahifa manifestida q
 |---|---|
 | `search_contracts` | Tickerni IBKR kontrakt raqamiga (conid) aylantirish |
 | `get_price_history` | 2 yillik kunlik OHLCV (`ONE_DAY`) |
-| `get_price_snapshot` | Oxirgi narx va kotirovka holati |
-| `search_earnings_insights` | Hisobotlar bo‘yicha sharhlar (yangiliklar agenti uchun) |
+| `get_price_snapshot` | Oxirgi narx, kotirovka holati (REALTIME/DELAYED), 52 haftalik oraliq, tarixiy volatillik, dividend daromadi |
+| `search_earnings_insights` | Oxirgi 12 oy va keyingi 4 oydagi hisobot sharhlari (yangiliklar agenti va katalizatorlar uchun) |
 
 - **Ishlatilmaydigan vositalar:** buyurtma yaratish yoki yuborish, alert, watchlist va hisob ma’lumotlari bilan ishlaydigan vositalar manifestga kiritilmagan. Ilova ularni chaqira olmaydi.
 - **Qanday yoqiladi:**
   1. claude.ai → Sozlamalar → Connectors bo‘limida Interactive Brokers’ni ulang.
-  2. Artefaktni oching.
-  3. Formada “IBKR connector” manbasini tanlang.
+  2. Artefaktni oching. Connector topilsa, Boshqaruv markazida “IBKR bilan tahlil” tugmasi chiqadi, formada esa IBKR manbasi oldindan tanlanadi.
+  3. Real tickerni kiriting (masalan, AAPL). Sintetik `BENCH` o‘rniga AQSh bozorlari uchun SPY taklif qilinadi; bu hisobotda ochiq yoziladi.
   4. Birinchi chaqiruvda ruxsat bering.
+  5. Oxirgi tahlil IBKR bilan bo‘lgan bo‘lsa, sahifa qayta ochilganda avval simulyatsiya ko‘rsatiladi, so‘ng o‘sha so‘rov IBKR’dan jim tarzda qayta olinadi. Connector mavjud bo‘lmasa, bu haqda ogohlantirish chiqadi.
 - **Cheklovlar:**
   - Narx real vaqtda yoki kechiktirilgan bo‘lishi IBKR obunangizga bog‘liq. Kotirovka holati manba izohida ko‘rsatiladi.
   - Fundamental va makro ma’lumotlarni connector bermaydi. Ular CSV/qo‘lda kiritilmasa, tegishli agentlar “Ma’lumot kerak” holatida qoladi.
-  - Connector javoblarini o‘qish (normalizatsiya) hujjatlardagi shakl bo‘yicha yozilgan va real javoblar bilan hali sinalmagan. Javob kutilganidan farq qilsa, ilova uni taxmin bilan to‘ldirmaydi: xatoni ochiq aytadi.
+  - Narxlar IBKR “Last” (savdo) barlari, oddiy savdo soatlari. Dividend/split tuzatishlari IBKR qoidalariga bog‘liq; Data Validator barlardagi 52 haftalik oraliqni kotirovkadagisi bilan solishtiradi (±3%).
+  - Javoblarni o‘qish 2026-12-07 da real IBKR javob shakllari bilan tekshirilgan: ustunli `get_price_history` (`time/open/high/low/close/volume` massivlari), `results[]` li `search_contracts`, ichki obyektli `get_price_snapshot`, `insights[]`. `tests/ibkr.test.js` shu shakllardagi sintetik namunalar bilan sinaydi. Javob kutilganidan farq qilsa, ilova uni taxmin bilan to‘ldirmaydi: xatoni ochiq aytadi.
+  - Bitta ticker bir nechta birjada bo‘lsa, tanlangan bozorga mos birja, so‘ng AQSh listingi tanlanadi; muqobillar soni hisobotda yoziladi.
 
 ## 2. O‘z serveringiz: API kalitlari bilan
 

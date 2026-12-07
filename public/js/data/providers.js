@@ -174,6 +174,17 @@
     return undefined;
   };
   const num = (x) => (typeof x === 'number' ? x : typeof x === 'string' ? parseFloat(x) : x && typeof x === 'object' ? num(x.price ?? x.value ?? x.last) : NaN);
+  /** Faqat haqiqiy son (null, '' va obyekt → null; 0 ga aylantirilmaydi). */
+  const fin = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : typeof x === 'string' && x.trim() !== '' && Number.isFinite(+x) ? +x : null);
+  /** Connector javobi ba’zan JSON matn ko‘rinishida keladi. */
+  PV.asObj = (p) => {
+    if (typeof p !== 'string') return p;
+    try {
+      return JSON.parse(p);
+    } catch (e) {
+      return null;
+    }
+  };
   PV.parseTime = (x) => {
     if (typeof x === 'number') {
       const ms = x > 1e12 ? x : x > 1e9 ? x * 1000 : NaN;
@@ -187,7 +198,23 @@
     }
     return NaN;
   };
-  /** Javob ichidan OHLC ga o‘xshash obyektlar massivini topish (shakl oldindan noma’lum). */
+  /** Kunlik bar sanasi. IBKR bar vaqtini sessiya boshlanishi (UTC) bilan beradi: masalan, AQSh uchun 14:30Z.
+   * Sessiyasi UTC bo‘yicha kechqurun boshlanadigan bozorlarda (Avstraliya, Yangi Zelandiya) bu mahalliy keyingi kun. */
+  PV.barDate = (x) => {
+    let ms = NaN;
+    if (typeof x === 'number') ms = x > 1e12 ? x : x > 1e9 ? x * 1000 : NaN;
+    else if (typeof x === 'string') {
+      const s = x.trim();
+      if (/^\d{10,13}$/.test(s)) return PV.barDate(+s);
+      if (!/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(s)) return PV.parseTime(s);
+      ms = Date.parse(/(Z|[+-]\d{2}:?\d{2})$/.test(s) ? s.replace(' ', 'T') : s.replace(' ', 'T') + 'Z');
+    }
+    if (!U.isNum(ms)) return NaN;
+    const d = new Date(ms);
+    const day = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+    return d.getUTCHours() >= 18 ? day + U.DAY : day;
+  };
+  /** Javob ichidan OHLC ga o‘xshash obyektlar massivini topish. */
   const findArray = (obj, test, depth = 0) => {
     if (!obj || depth > 5) return null;
     if (Array.isArray(obj)) {
@@ -206,19 +233,44 @@
     }
     return null;
   };
-  PV.normalizeBars = (payload) => {
-    const arr = findArray(payload, (x) => pickKey(x, KEYS.c) !== undefined && pickKey(x, KEYS.t) !== undefined);
-    if (!arr) return [];
-    const vf = payload && typeof payload === 'object' && U.isNum(+payload.volumeFactor) && +payload.volumeFactor > 0 ? +payload.volumeFactor : 1;
+  /** Ustunli shakl: { time: [...], open: [...], high: [...], low: [...], close: [...], volume: [...] } — IBKR get_price_history shunday qaytaradi. */
+  const COLS = { t: ['time', 't', 'timestamp', 'date', 'datetime'], o: ['open', 'o'], h: ['high', 'h'], l: ['low', 'l'], c: ['close', 'c'], v: ['volume', 'v', 'vol'] };
+  const colKey = (obj, keys) => keys.find((k) => Array.isArray(obj[k]));
+  const findColumnar = (obj, depth = 0) => {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj) || depth > 4) return null;
+    const tk = colKey(obj, COLS.t);
+    const ck = colKey(obj, COLS.c);
+    if (tk && ck && obj[tk].length && obj[tk].length === obj[ck].length) return obj;
+    for (const k of Object.keys(obj)) {
+      const r = findColumnar(obj[k], depth + 1);
+      if (r) return r;
+    }
+    return null;
+  };
+  PV.normalizeBars = (raw) => {
+    const payload = PV.asObj(raw);
+    if (!payload || typeof payload !== 'object') return [];
+    const vf = !Array.isArray(payload) && fin(payload.volumeFactor) > 0 ? fin(payload.volumeFactor) : 1;
+    const rows = [];
+    const col = findColumnar(payload);
+    if (col) {
+      const at = (keys) => col[colKey(col, keys)] || [];
+      const [T, O, H, L, C, Vv] = [at(COLS.t), at(COLS.o), at(COLS.h), at(COLS.l), at(COLS.c), at(COLS.v)];
+      for (let i = 0; i < T.length; i++) rows.push({ t: T[i], o: O[i], h: H[i], l: L[i], c: C[i], v: Vv[i] });
+    } else {
+      const arr = findArray(payload, (x) => pickKey(x, KEYS.c) !== undefined && pickKey(x, KEYS.t) !== undefined);
+      if (!arr) return [];
+      for (const x of arr) rows.push({ t: pickKey(x, KEYS.t), o: pickKey(x, KEYS.o), h: pickKey(x, KEYS.h), l: pickKey(x, KEYS.l), c: pickKey(x, KEYS.c), v: pickKey(x, KEYS.v) });
+    }
     const bars = [];
-    for (const x of arr) {
-      const t = PV.parseTime(pickKey(x, KEYS.t));
-      const c = num(pickKey(x, KEYS.c));
+    for (const x of rows) {
+      const t = PV.barDate(x.t);
+      const c = num(x.c);
       if (!U.isNum(t) || !U.isNum(c) || c <= 0) continue;
-      const o = num(pickKey(x, KEYS.o));
-      const h = num(pickKey(x, KEYS.h));
-      const l = num(pickKey(x, KEYS.l));
-      const v = num(pickKey(x, KEYS.v));
+      const o = num(x.o);
+      const h = num(x.h);
+      const l = num(x.l);
+      const v = num(x.v);
       bars.push({ t, o: U.isNum(o) ? o : c, h: U.isNum(h) ? h : c, l: U.isNum(l) ? l : c, c, v: U.isNum(v) ? v * vf : 0 });
     }
     bars.sort((a, b) => a.t - b.t);
@@ -226,25 +278,70 @@
   };
   const contractId = (row) => {
     for (const k of ['contract_id', 'conid', 'contractId', 'underlying_contract_id', 'id']) {
-      const v = row[k];
-      if (U.isNum(+v) && +v > 0) return +v;
+      const v = fin(row[k]);
+      if (v !== null && v > 0) return v;
     }
     return NaN;
   };
   const hasStk = (row) => {
     const s = row.sections || row.secTypes || row.security_types;
     if (!s) return true;
-    const txt = JSON.stringify(s).toUpperCase();
-    return txt.includes('STK');
+    return /"STK"|\bSTK\b/.test(JSON.stringify(s).toUpperCase());
   };
-  PV.pickContract = (payload, symbol, market) => {
-    const rows = findArray(payload, (x) => x.symbol !== undefined || x.ticker !== undefined) || [];
-    const sym = symbol.toUpperCase();
-    const exact = rows.filter((r) => String(r.symbol || r.ticker || '').toUpperCase() === sym && hasStk(r) && U.isNum(contractId(r)));
+  const US_MKT = /^(NASDAQ|NYSE|AMEX|ARCA|BATS|IEX|US)$/;
+  /** search_contracts natijasidan aniq ticker va aksiya (STK) qatorini tanlash: avval tanlangan birja, keyin AQSh, keyin birinchisi. */
+  PV.pickContract = (raw, symbol, market) => {
+    const payload = PV.asObj(raw);
+    const list = payload && Array.isArray(payload.results) ? payload.results : findArray(payload, (x) => x.symbol !== undefined || x.ticker !== undefined) || [];
+    const sym = String(symbol || '').toUpperCase();
+    const exact = list.filter((r) => r && typeof r === 'object' && String(r.symbol || r.ticker || '').toUpperCase() === sym && hasStk(r) && U.isNum(contractId(r)));
     if (!exact.length) return null;
-    const usMarket = /NASDAQ|NYSE|AMEX|US/i.test(market || '');
-    const pref = exact.find((r) => (usMarket ? /US/i.test(String(r.country_code || r.country || '')) : false)) || exact[0];
-    return { conid: contractId(pref), symbol: pref.symbol || pref.ticker, description: pref.description || pref.companyName || pref.name || '', exchange: pref.exchange || pref.listing_exchange || '', raw: pref };
+    const mk = String(market || '').toUpperCase();
+    const exch = (r) => String(r.exchange || r.listing_exchange || '').toUpperCase();
+    const pref = exact.find((r) => mk && exch(r) === mk) || (US_MKT.test(mk) ? exact.find((r) => /^US$/i.test(String(r.country_code || r.country || ''))) : null) || exact[0];
+    return { conid: contractId(pref), symbol: pref.symbol || pref.ticker, description: pref.description || pref.companyName || pref.name || '', exchange: pref.exchange || pref.listing_exchange || '', country: pref.country_code || pref.country || '', alternatives: exact.length - 1, raw: pref };
+  };
+  /** get_price_snapshot: { last: {price, is_close}, "top-status": {status}, "misc-statistics": {...}, "historical-vol": {...}, "dividend-yield": {...} }. */
+  PV.parseSnapshot = (raw, conid) => {
+    const p = PV.asObj(raw);
+    if (!p || typeof p !== 'object') return null;
+    const inner = p[String(conid)];
+    const flat = inner && typeof inner === 'object' ? inner : p;
+    const g = (k) => (flat[k] !== undefined ? flat[k] : flat[k.replace(/-/g, '_')]);
+    const lastRaw = g('last');
+    const last = fin(lastRaw && typeof lastRaw === 'object' ? lastRaw.price : lastRaw);
+    const stRaw = g('top-status');
+    const status = typeof stRaw === 'string' ? stRaw : stRaw && typeof stRaw === 'object' && stRaw.status ? String(stRaw.status) : null;
+    const pcRaw = g('prior-close');
+    const prior = fin(pcRaw && typeof pcRaw === 'object' ? pcRaw.price ?? pcRaw.value : pcRaw);
+    const ms = g('misc-statistics') || {};
+    const hv = g('historical-vol') || {};
+    const dy = g('dividend-yield') || {};
+    const yieldPct = fin(dy.yield_pct ?? dy.value);
+    return {
+      last: last !== null && last > 0 ? last : null,
+      isClose: !!(lastRaw && typeof lastRaw === 'object' && lastRaw.is_close === true),
+      status,
+      priorClose: prior !== null && prior > 0 ? prior : null,
+      high52: fin(ms.high_52w),
+      low52: fin(ms.low_52w),
+      histVol: fin(hv.annual_pct), // ulush (0.29 = 29%), oxirgi 30 kun
+      divYield: yieldPct === null ? null : yieldPct / 100, // IBKR foizda beradi (0.31 = 0.31%)
+    };
+  };
+  /** search_earnings_insights: { insights: [{ id, type: preview|recap, title, reporting_date, created_at }] }. */
+  PV.parseInsights = (raw) => {
+    const p = PV.asObj(raw);
+    const list = p && Array.isArray(p.insights) ? p.insights : findArray(p, (x) => x.id !== undefined) || [];
+    return list
+      .filter((it) => it && typeof it === 'object')
+      .map((it) => ({
+        id: String(it.id || ''),
+        type: String(it.type || it.report_type || '').toLowerCase(),
+        title: String(it.title || it.headline || it.summary || 'Hisobot sharhi').slice(0, 200),
+        date: PV.parseTime(it.reporting_date || it.report_date || it.earnings_date || it.date || ''),
+        created: PV.parseTime(it.created_at || it.published_at || ''),
+      }));
   };
 
   PV.ibkr = {
@@ -280,7 +377,7 @@
         } else throw e;
       }
       if (log) log(`IBKR ${tool}`, `${Date.now() - t0} ms${res.cache ? ' (kesh)' : ''}`);
-      return res.payload !== undefined ? res.payload : res;
+      return PV.asObj(res && res.payload !== undefined ? res.payload : res);
     },
     resolve: async (symbol, market, log) => {
       const p = await PV.ibkr.call('search_contracts', { query: symbol }, log);
@@ -294,10 +391,11 @@
     },
     load: async (req, inp, log) => {
       const retrievedAt = Date.now();
+      // Indikatorlar (SMA200, 52 hafta) uchun tahlil davridan qat’i nazar 2 yillik kunlik tarix olinadi.
       const period = 'TWO_YEARS';
       const ct = await PV.ibkr.resolve(req.ticker, req.market, log);
       const bars = await PV.ibkr.history(ct.conid, period, log);
-      if (bars.length < 30) throw { code: 'no_data', message: `IBKR narx tarixi juda qisqa yoki o‘qilmadi (${bars.length} bar). Javob formati kutilganidan farq qilishi mumkin.` };
+      if (bars.length < 30) throw { code: 'no_data', message: `IBKR narx tarixi juda qisqa (${bars.length} bar). Tahlil uchun kamida 30 ta kunlik bar kerak: boshqa ticker yoki CSV kiriting.` };
       const ds = {
         id: U.uid('ds'),
         createdAt: retrievedAt,
@@ -313,47 +411,53 @@
         macro: null,
         news: [],
         catalysts: [],
-        sources: [{ id: 'px', label: 'Narx (OHLCV, kunlik)', provider: `${IB} · get_price_history (conid ${ct.conid})`, kind: 'connector', asOf: U.last(bars).t, retrievedAt, note: 'Obunangizga qarab real vaqt yoki kechiktirilgan bo‘lishi mumkin' }],
-        notes: ['IBKR javoblari bu prototipda umumiy shaklda o‘qiladi; maydonlar noto‘g‘ri talqin qilingan bo‘lsa, Data Validator ogohlantiradi.'],
+        sources: [{ id: 'px', label: 'Narx (OHLCV, kunlik)', provider: `${IB} · get_price_history (conid ${ct.conid}${ct.exchange ? ', ' + ct.exchange : ''})`, kind: 'connector', asOf: U.last(bars).t, retrievedAt, note: 'Savdo narxlari (“Last”), oddiy savdo soatlari; real vaqt yoki kechiktirilgan bo‘lishi obunangizga bog‘liq' }],
+        notes: ['Narxlar IBKR kunlik barlaridan; dividend/split tuzatishlari IBKR qoidalariga bog‘liq — uzoq muddatli daromadni boshqa manba bilan solishtiring.'],
       };
+      // Simulyatsiyadagi sintetik “BENCH” IBKR’da yo‘q: AQSh bozorlari uchun SPY (S&P 500 ETF) olinadi va bu ochiq yoziladi.
+      if (req.benchmark === 'BENCH') {
+        const usMk = US_MKT.test(String(req.market || '').toUpperCase());
+        ds.notes.push(usMk ? '“BENCH” sintetik benchmark; IBKR uchun SPY (S&P 500 ETF) ishlatildi.' : '“BENCH” sintetik benchmark; bu bozor uchun IBKR benchmarki tanlanmadi — benchmark tickerini kiriting.');
+        req.benchmark = usMk ? 'SPY' : '';
+      }
+      if (ct.alternatives > 0) ds.notes.push(`“${req.ticker}” uchun IBKR’da ${ct.alternatives + 1} ta mos aksiya topildi; ${ct.exchange || 'birinchi'} birjadagisi tanlandi (conid ${ct.conid}).`);
       if (req.benchmark) {
         try {
           const bc = await PV.ibkr.resolve(req.benchmark, req.market, log);
           const bb = await PV.ibkr.history(bc.conid, period, log);
           if (bb.length > 30) {
             ds.benchmark = { ticker: req.benchmark, bars: bb };
-            ds.sources.push({ id: 'bench', label: `Benchmark (${req.benchmark})`, provider: `${IB} · conid ${bc.conid}`, kind: 'connector', asOf: U.last(bb).t, retrievedAt });
-          }
+            ds.sources.push({ id: 'bench', label: `Benchmark (${req.benchmark})`, provider: `${IB} · get_price_history (conid ${bc.conid})`, kind: 'connector', asOf: U.last(bb).t, retrievedAt });
+          } else ds.notes.push(`Benchmark (${req.benchmark}) tarixi juda qisqa (${bb.length} bar).`);
         } catch (e) {
           ds.notes.push(`Benchmark (${req.benchmark}) olinmadi: ${e.message || PV.mcpMessage(e)}`);
         }
       }
       try {
-        const snap = await PV.ibkr.call('get_price_snapshot', { contract_id: ct.conid, market_data_names: ['last', 'prior_close', 'top_status'] }, log);
-        const flat = snap && typeof snap === 'object' ? snap[String(ct.conid)] || snap : {};
-        const last = num(flat.last);
-        if (U.isNum(last) && last > 0) {
-          ds.snapshot = { last, asOf: retrievedAt, source: `${IB} · get_price_snapshot`, status: String(flat['top-status'] || flat.top_status || 'noma’lum') };
-          ds.sources.push({ id: 'snap', label: 'Joriy kotirovka', provider: `${IB} · get_price_snapshot`, kind: 'connector', asOf: retrievedAt, retrievedAt, note: `Holat: ${ds.snapshot.status}` });
-        }
+        const raw = await PV.ibkr.call('get_price_snapshot', { contract_id: ct.conid, market_data_names: ['last', 'prior_close', 'top_status', 'misc_statistics', 'historical_vol', 'dividend_yield'] }, log);
+        const s = PV.parseSnapshot(raw, ct.conid);
+        if (s && s.last) {
+          ds.snapshot = Object.assign({ asOf: retrievedAt, source: `${IB} · get_price_snapshot` }, s, { status: s.status || 'noma’lum' });
+          ds.sources.push({ id: 'snap', label: 'Joriy kotirovka', provider: `${IB} · get_price_snapshot`, kind: 'connector', asOf: retrievedAt, retrievedAt, note: `Holat: ${ds.snapshot.status}${s.isClose ? ' · yopilish narxi' : ''}` });
+          if (U.last(bars).t === U.todayUTC() && !s.isClose) ds.notes.push('Oxirgi kunlik bar savdo sessiyasi tugamasdan olingan bo‘lishi mumkin: bugungi qiymatlar o‘zgaradi.');
+        } else ds.notes.push('Joriy kotirovka javobida narx yo‘q (bozor yopiq yoki obuna yo‘q bo‘lishi mumkin).');
       } catch (e) {
         ds.notes.push('Joriy kotirovka olinmadi: ' + PV.mcpMessage(e));
       }
       try {
         const now = new Date();
-        const start = new Date(Date.UTC(now.getFullYear(), now.getMonth() - 4, 1)).toISOString().slice(0, 10) + 'T00:00:00Z';
-        const end = new Date(Date.UTC(now.getFullYear(), now.getMonth() + 4, 1)).toISOString().slice(0, 10) + 'T00:00:00Z';
-        const p = await PV.ibkr.call('search_earnings_insights', { contract_ids: [ct.conid], start, end, size: 6 }, log);
-        const items = findArray(p, (x) => x.id !== undefined) || [];
-        for (const it of items.slice(0, 6)) {
-          const dRaw = it.report_date || it.reporting_date || it.earnings_date || it.date || it.published_at || it.publish_date;
-          const d = PV.parseTime(dRaw);
-          const title = String(it.title || it.headline || it.summary || 'Hisobot sharhi').slice(0, 160);
-          const kind = String(it.type || it.report_type || '').toLowerCase();
-          if (U.isNum(d) && d > U.todayUTC()) ds.catalysts.push({ date: d, event: 'Hisobot e’loni: ' + title, importance: 'yuqori', source: `${IB} · earnings insights` });
-          else ds.news.push({ date: U.isNum(d) ? d : null, source: `${IB} · earnings insights (${kind || 'sharh'})`, headline: title, type: 'earnings', sentiment: null });
+        const iso = (y, m) => new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10) + 'T00:00:00Z';
+        const start = iso(now.getUTCFullYear(), now.getUTCMonth() - 12);
+        const end = iso(now.getUTCFullYear(), now.getUTCMonth() + 4);
+        const raw = await PV.ibkr.call('search_earnings_insights', { contract_ids: [ct.conid], start, end, size: 8 }, log);
+        const items = PV.parseInsights(raw).sort((a, b) => (b.date || 0) - (a.date || 0));
+        for (const it of items.slice(0, 8)) {
+          const kind = it.type === 'preview' ? 'oldindan sharh' : it.type === 'recap' ? 'hisobotdan keyin' : it.type || 'sharh';
+          if (U.isNum(it.date) && it.date > U.todayUTC()) ds.catalysts.push({ date: it.date, event: 'Hisobot e’loni: ' + it.title, importance: 'yuqori', source: `${IB} · earnings insights` });
+          else ds.news.push({ date: U.isNum(it.date) ? it.date : U.isNum(it.created) ? it.created : null, source: `${IB} · earnings insights (${kind})`, headline: it.title, type: 'earnings', sentiment: null });
         }
-        if (items.length) ds.sources.push({ id: 'news', label: 'Hisobot sharhlari (earnings insights)', provider: `${IB} · search_earnings_insights`, kind: 'connector', asOf: retrievedAt, retrievedAt, note: `${items.length} ta yozuv` });
+        if (items.length) ds.sources.push({ id: 'news', label: 'Hisobot sharhlari (earnings insights)', provider: `${IB} · search_earnings_insights`, kind: 'connector', asOf: retrievedAt, retrievedAt, note: `${items.length} ta yozuv, oxirgi 12 oy` });
+        else ds.notes.push('IBKR oxirgi 12 oyda bu aksiya uchun hisobot sharhi qaytarmadi; yangiliklar tahlili cheklangan.');
       } catch (e) {
         ds.notes.push('Hisobot sharhlari olinmadi: ' + PV.mcpMessage(e));
       }

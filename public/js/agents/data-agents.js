@@ -129,6 +129,29 @@
         req('Yangiliklar va katalizatorlar (sana + manba bilan)', 'News & Catalyst agenti uchun', 'o‘rta');
       }
 
+      // Kotirovka holati va 52 haftalik oraliq (IBKR get_price_snapshot)
+      const sn = ds.snapshot;
+      if (sn && U.isNum(sn.last)) {
+        const st = String(sn.status || '').toUpperCase();
+        const delayed = /DELAY/.test(st);
+        const parts = [`${sn.source || 'Kotirovka'}: ${U.fmtNum(sn.last)}`, `holat: ${sn.status || 'noma’lum'}${delayed ? ' (kechiktirilgan, odatda ~15 daqiqa)' : ''}`];
+        if (U.isNum(sn.histVol)) parts.push(`tarixiy volatillik (yillik): ${U.fmtPct(sn.histVol, 1)}`);
+        if (U.isNum(sn.divYield)) parts.push(`dividend daromadi: ${U.fmtPct(sn.divYield, 2)}`);
+        let status = delayed || !st ? 'info' : 'pass';
+        if (U.isNum(sn.high52) && U.isNum(sn.low52) && n >= 240) {
+          const tail = bars.slice(-252);
+          const hi = Math.max(...tail.map((b) => b.h));
+          const lo = Math.min(...tail.map((b) => b.l));
+          const dh = hi / sn.high52 - 1;
+          const dl = lo / sn.low52 - 1;
+          if (Math.abs(dh) > 0.03 || Math.abs(dl) > 0.03) {
+            status = 'warn';
+            parts.push(`52 haftalik oraliq barlardan ${U.fmtNum(lo)}–${U.fmtNum(hi)}, kotirovkada ${U.fmtNum(sn.low52)}–${U.fmtNum(sn.high52)}: farq tuzatishlar (split/dividend) yoki boshqa narx turi sababli bo‘lishi mumkin`);
+          } else parts.push('52 haftalik oraliq barlar bilan mos (±3%)');
+        }
+        add('quote', 'Kotirovka holati', status, parts.join(' · '));
+      }
+
       // Ziddiyatlar
       const conflicts = [];
       const lastC = c[n - 1];

@@ -109,6 +109,7 @@
       return `<div class="wrap">
 <div class="vh"><div><h1>${E(inst.ticker)}: ${E(le ? le.data.label : 'tahlil')}</h1>${V.metaLine(run)}</div>
 <div class="actions"><a class="btn primary" href="#hisobot">${I.arrow}Yakuniy hisobot</a><a class="btn" href="#tahlil">Yangi tahlil</a></div></div>
+${ds.simulated && S().caps.ibkr && S().caps.ibkr.available ? `<div class="note" style="margin-bottom:14px">${I.info || ''}<p><strong>IBKR ulangan.</strong> Bu sahifadagi natijalar SIMULYATSIYA. Real narxlar (IBKR, faqat o‘qish) bilan tahlil qilish uchun tickerni kiriting. <a class="btn sm" href="#tahlil" data-act="use-ibkr">IBKR bilan tahlil</a></p></div>` : ''}
 <dl class="kpis">
 ${kp('Oxirgi yopilish', `${E(U.fmtNum(last.c))} <small>${E(inst.currency)}</small>`, `${E(U.fmtDate(last.t))} · 1 oy ${E(U.fmtPct(ch1, 1, true))}`)}
 ${kp('Konsensus (−1…+1)', E(le ? U.fmtSigned(le.data.score, 2) : '—'), le ? `Kelishuv ${E(U.fmtPct(le.data.agreement, 0))} · ${le.data.voters.length} agent` : '')}
@@ -180,7 +181,11 @@ ${le && le.status === 'done' ? `<hr class="sep"><h3>Bosh tahlilchi xulosasi</h3>
   V.tahlil = {
     html() {
       const st = S();
-      const f = st.inputs;
+      const f0 = st.inputs;
+      const ibOk = !!(st.caps.ibkr && st.caps.ibkr.available);
+      // IBKR ulangan va foydalanuvchi hali real manba tanlamagan bo‘lsa, formada IBKR taklif qilinadi (ticker bo‘sh — o‘zingiz kiritasiz).
+      const suggest = ibOk && f0.provider === 'simulation' && f0.ticker === 'DEMO' && !st.ui.keepSim;
+      const f = suggest ? Object.assign({}, f0, { provider: 'ibkr', ticker: '', benchmark: f0.benchmark === 'BENCH' ? 'SPY' : f0.benchmark }) : f0;
       const mi = f.manual || {};
       const fu = mi.fundamentals || {};
       const mc = mi.macro || {};
@@ -193,7 +198,7 @@ ${le && le.status === 'done' ? `<hr class="sep"><h3>Bosh tahlilchi xulosasi</h3>
 <form id="f-analysis" novalidate data-provider="${E(f.provider)}">
 <div class="g2" style="margin-top:0">
 <section class="panel"><h2>So‘rov</h2><p class="sub">Majburiy maydonlar: ticker va bozor.</p>
-<div class="fgrid">${inp('ticker', 'Ticker', f.ticker, 'required autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="15" pattern="[A-Za-z0-9.:\\-^]{1,15}"', 'Masalan: DEMO (sintetik), AAPL, UZMK')}
+<div class="fgrid">${inp('ticker', 'Ticker', f.ticker, 'required autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="15" pattern="[A-Za-z0-9.:\\-^]{1,15}"', f.provider === 'ibkr' ? 'Real ticker, masalan: AAPL, MSFT. DEMO faqat simulyatsiyada ishlaydi' : 'Masalan: DEMO (sintetik), AAPL, UZMK')}
 <div class="field"><label for="market">Bozor</label><select id="market" name="market">${V.MARKETS.map(([v, l]) => opt(v, l, v === f.market)).join('')}</select></div></div>
 <div class="field"><span class="lbl-t" id="lb-period">Tahlil davri</span>${seg('period', Object.keys(A.PERIOD).map((k) => [k, A.PERIOD[k].label]), f.period)}</div>
 <div class="field"><span class="lbl-t">Investitsiya ufqi</span>${seg('horizon', Object.keys(A.HORIZON).map((k) => [k, A.HORIZON[k].label]), f.horizon)}</div>
@@ -209,7 +214,7 @@ ${srcCard('ibkr', 'IBKR connector (faqat o‘qish)', E(ib.note), !!ib.available)
 ${srcCard('server', 'Server API', E(sv.note), !!sv.available)}
 </div>
 <div class="p-simulation"${f.provider === 'simulation' ? '' : ' hidden'}><div class="field" style="margin-top:14px"><label for="scenario">Simulyatsiya ssenariysi</label><select id="scenario" name="scenario">${V.SCENARIOS.map(([v, l, d]) => opt(v, `${l} — ${d}`, v === f.scenario)).join('')}</select><span class="hint">Ssenariylar Data Validator qanday ogohlantirishini ko‘rsatish uchun.</span></div></div>
-<div class="p-ibkr"${f.provider === 'ibkr' ? '' : ' hidden'}><div class="note">${I.lock}<p>Faqat o‘qish vositalari ishlatiladi: kontrakt qidirish, narx tarixi, joriy kotirovka, hisobot sharhlari. Buyurtma, alert yoki hisob vositalari chaqirilmaydi. Birinchi chaqiruvda Claude ruxsat so‘raydi.</p></div></div>
+<div class="p-ibkr"${f.provider === 'ibkr' ? '' : ' hidden'}><div class="note">${I.lock}<p>Faqat o‘qish vositalari ishlatiladi: kontrakt qidirish, narx tarixi, joriy kotirovka, hisobot sharhlari. Buyurtma, alert yoki hisob vositalari chaqirilmaydi. Birinchi chaqiruvda Claude ruxsat so‘raydi.</p></div>${suggest ? '<p class="small muted" style="margin-top:8px">IBKR ulangani uchun manba sifatida taklif qilindi. Benchmark: SPY (S&amp;P 500 ETF) — o‘zgartirishingiz mumkin.</p>' : ''}</div>
 <div class="p-server"${f.provider === 'server' ? '' : ' hidden'}><div class="note">${I.lock}<p>API kalitlari faqat serverda (.env). Brauzer faqat server/server.js endpointlariga murojaat qiladi.</p></div></div>
 </section></div>
 

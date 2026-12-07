@@ -31,7 +31,7 @@ Aksiyalarni tahlil qiladigan virtual ofis prototipi. Unda 10 ta AI agent ishlayd
 
 - **Simulyatsiya** rejimi hamma joyda ishlaydi.
 - **CSV / qo‘lda kiritish** rejimi ham hamma joyda ishlaydi.
-- **IBKR connector (faqat o‘qish):** claude.ai’da Interactive Brokers connector ulangan va sahifaga ruxsat berilgan bo‘lsa ishlaydi.
+- **IBKR connector (faqat o‘qish):** Claude ichidagi asosiy real ma’lumot manbasi. claude.ai’da Interactive Brokers connector ulangan va sahifaga ruxsat berilgan bo‘lsa ishlaydi: kunlik narx tarixi, kotirovka holati, benchmark (SPY va boshqalar) va hisobot sharhlari. Faqat 4 ta o‘qish vositasi chaqiriladi; buyurtma vositalari hech qachon ishlatilmaydi. Batafsil: `docs/malumot-ulash.md`.
 - **Claude izohlari:** agent izohi, agentga savol va grafik rasmi tahlili. Har biri faqat foydalanuvchi tugmani bosganda ishlaydi.
 
 ### 2. Oddiy statik sayt (serversiz)

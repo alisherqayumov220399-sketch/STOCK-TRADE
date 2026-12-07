@@ -343,7 +343,8 @@
       scenario: val('scenario') || prev.scenario || 'full',
       manual: Object.assign({}, prev.manual),
     };
-    if (!inputs.ticker) errs.push('Tickerni kiriting (masalan, DEMO).');
+    if (!inputs.ticker) errs.push(inputs.provider === 'simulation' ? 'Tickerni kiriting (masalan, DEMO).' : 'Tickerni kiriting (masalan, AAPL).');
+    else if (inputs.ticker === 'DEMO' && inputs.provider !== 'simulation' && inputs.provider !== 'manual') errs.push('DEMO — sintetik ticker, faqat simulyatsiyada ishlaydi. Real tickerni kiriting (masalan, AAPL).');
     else if (!TICKER_RE.test(inputs.ticker)) errs.push('Ticker faqat lotin harflari, raqamlar va . : - ^ belgilaridan iborat bo‘lishi kerak (15 belgigacha).');
     if (inputs.benchmark && !TICKER_RE.test(inputs.benchmark)) errs.push('Benchmark tickeri noto‘g‘ri yozilgan.');
     const mi = inputs.manual;
@@ -766,6 +767,7 @@
   function submitAnalysis(form) {
     if (st.running) return;
     const { inputs, errors } = readAnalysisForm(form);
+    st.ui.keepSim = inputs.provider === 'simulation';
     st.inputs = inputs;
     persist(['inputs']);
     st.ui.formErrors = errors;
@@ -914,6 +916,12 @@
     'drawer-close': closeDrawer,
     rerun,
     'hist-load': (el) => histLoad(+el.dataset.i),
+    'use-ibkr': () => {
+      // IBKR taklifini qayta yoqish (oldin simulyatsiya tanlangan bo‘lsa ham) va forma sahifasiga o‘tish.
+      st.ui.keepSim = false;
+      if (st.inputs.provider === 'simulation') Object.assign(st.inputs, { ticker: 'DEMO' });
+      root.location.hash = '#tahlil';
+    },
     'show-pattern': (el) => {
       st.ui.chart.pattern = +el.dataset.i;
       render({ silent: true });
@@ -1136,19 +1144,33 @@
     }
     st.caps.sample = AIO.ai.mode === 'sample';
     softRender();
+    // Oxirgi marta IBKR bilan tahlil qilingan bo‘lsa, simulyatsiyadan keyin o‘sha so‘rov IBKR’dan qayta olinadi.
+    if (ib.available && ibkrResume && !st.running) {
+      const want = ibkrResume;
+      ibkrResume = null;
+      const run = await startRun(want, { silent: true, animate: false, boot: true });
+      if (!run) D.toast(`IBKR’dan ${want.ticker} ma’lumotini olib bo‘lmadi — SIMULYATSIYA ko‘rsatilmoqda. Aksiya tahlili sahifasidan qayta urinib ko‘ring.`, 'warn');
+    } else if (ibkrResume && !ib.available) {
+      D.toast('Oxirgi tahlil IBKR bilan edi, lekin connector hozir mavjud emas — SIMULYATSIYA ko‘rsatilmoqda.', 'warn');
+      ibkrResume = null;
+    }
   }
+  let ibkrResume = null;
 
   function boot() {
     buildNav();
     render({ silent: true }); // yuklanishda fokus ko‘chirilmaydi: Claude ko‘rinishi foydalanuvchi harakatisiz fokusni taqiqlaydi
     // Oxirgi so‘rovni (simulyatsiya yoki CSV) jim tarzda qayta hisoblaymiz; connector va server faqat bosilganda.
     const inp = st.inputs;
+    if (inp.provider === 'ibkr' && inp.ticker && inp.ticker !== 'DEMO') ibkrResume = U.clone(inp);
     const canAuto = inp.provider === 'simulation' || (inp.provider === 'manual' && inp.manual.csvText && inp.manual.sourceName);
     const first = canAuto ? inp : Object.assign(U.clone(DEF_INPUTS), { manual: inp.manual });
-    startRun(first, { silent: true, animate: false, boot: true }).then((run) => {
-      if (!run && first.provider !== 'simulation') startRun(U.clone(DEF_INPUTS), { silent: true, animate: false, boot: true });
+    const bootRun = startRun(first, { silent: true, animate: false, boot: true }).then((run) => {
+      if (!run && first.provider !== 'simulation') return startRun(U.clone(DEF_INPUTS), { silent: true, animate: false, boot: true });
+      return run;
     });
-    detectCaps();
+    // Imkoniyatlar aniqlanishi va (kerak bo‘lsa) IBKR qayta yuklash simulyatsiya tugagach boshlanadi: bir vaqtda ikki tahlil bo‘lmaydi.
+    bootRun.catch(() => null).then(detectCaps);
   }
   boot();
 })(typeof window !== 'undefined' ? window : globalThis);
