@@ -106,3 +106,19 @@ test('Halollik tekshiruvining o‘zi ishlaydi', () => {
   assert.equal(honestyProblems('Daromad kafolatlangan.').length, 1);
   assert.deepEqual(honestyProblems('Tarixiy natija kelajak kafolati emas. Stop darajasi himoyani kafolatlamaydi.'), []);
 });
+
+test('toSpeech: o‘qish qatorlari platforma chegarasida va toza', async () => {
+  const AIO2 = loadClient();
+  const run = await simRun(AIO2);
+  const rep = AIO2.report.build(run);
+  for (const mode of ['short', 'full']) {
+    const L = AIO2.report.toSpeech(rep, mode);
+    assert.ok(L.length >= 3 && L.length <= 100);
+    assert.ok(L.every((l) => l.text.length > 0 && l.text.length <= 2000 && l.label));
+    const txt = L.map((l) => l.text).join(' ');
+    assert.ok(!/NaN|undefined|\[object|[|*#`]/.test(txt), mode);
+    assert.match(L[0].text, /SIMULYATSIYA/, 'simulyatsiya ogohlantirishi birinchi qatorda');
+    assert.match(L[L.length - 1].text, /kafolat/i, 'oxirida ogohlantirish');
+  }
+  assert.ok(AIO2.report.toSpeech(rep, 'short').length < AIO2.report.toSpeech(rep, 'full').length);
+});

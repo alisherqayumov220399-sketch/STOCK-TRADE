@@ -79,6 +79,19 @@
   };
 
   /* ======================= Boshqaruv markazi ======================= */
+  /** Ovozli o‘qish paneli (Claude tts). Holat app.js dagi st.ui.tts da; matn ekranda — Yakuniy hisobot sahifasida. */
+  V.ttsBar = () => {
+    const t = S().ui.tts || {};
+    const on = t.state && t.state !== 'idle';
+    const opt = (v, l, cur) => `<option value="${v}"${String(cur) === String(v) ? ' selected' : ''}>${l}</option>`;
+    return `<div class="ttsbar" role="group" aria-label="Hisobotni ovozli o‘qish">
+<div class="field"><label for="tts-mode">Nima o‘qilsin</label><select id="tts-mode">${opt('short', 'Qisqa xulosa (~3 daqiqa)', t.mode || 'short')}${opt('full', 'To‘liq hisobot, 10 bo‘lim (~20 daqiqa)', t.mode || 'short')}</select></div>
+<div class="field"><label for="tts-rate">Tezlik</label><select id="tts-rate">${[0.8, 1, 1.2, 1.4].map((r) => opt(r, r === 1 ? 'Oddiy' : r + '×', t.rate || 1)).join('')}</select></div>
+<div class="row ttsctl"${on ? '' : ' hidden'}><button class="btn sm" data-act="tts-pause">${t.state === 'paused' ? I.play + 'Davom ettirish' : I.pause + 'Pauza'}</button><button class="btn sm" data-act="tts-stop">${I.stop}To‘xtatish</button></div>
+<p class="small muted" id="tts-status" aria-live="polite">${E(t.status || 'Claude ovozi bilan o‘qiladi. Matn “Yakuniy hisobot” sahifasida ham bor. To‘xtatish: Esc.')}</p>
+</div>`;
+  };
+
   V.markaz = {
     html() {
       const run = S().run;
@@ -108,7 +121,8 @@
       const hist = S().history.slice(0, 6);
       return `<div class="wrap">
 <div class="vh"><div><h1>${E(inst.ticker)}: ${E(le ? le.data.label : 'tahlil')}</h1>${V.metaLine(run)}</div>
-<div class="actions"><a class="btn primary" href="#hisobot">${I.arrow}Yakuniy hisobot</a><a class="btn" href="#tahlil">Yangi tahlil</a></div></div>
+<div class="actions">${S().caps.tts ? `<button class="btn" data-act="tts-play" aria-describedby="tts-status">${I.speaker}Hisobotni tinglash</button>` : ''}<a class="btn primary" href="#hisobot">${I.arrow}Yakuniy hisobot</a><a class="btn" href="#tahlil">Yangi tahlil</a></div></div>
+${S().caps.tts ? V.ttsBar() : ''}
 ${ds.simulated && S().caps.ibkr && S().caps.ibkr.available ? `<div class="note" style="margin-bottom:14px">${I.info || ''}<p><strong>IBKR ulangan.</strong> Bu sahifadagi natijalar SIMULYATSIYA. Real narxlar (IBKR, faqat o‘qish) bilan tahlil qilish uchun tickerni kiriting. <a class="btn sm" href="#tahlil" data-act="use-ibkr">IBKR bilan tahlil</a></p></div>` : ''}
 <dl class="kpis">
 ${kp('Oxirgi yopilish', `${E(U.fmtNum(last.c))} <small>${E(inst.currency)}</small>`, `${E(U.fmtDate(last.t))} · 1 oy ${E(U.fmtPct(ch1, 1, true))}`)}

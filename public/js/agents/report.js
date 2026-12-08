@@ -247,4 +247,59 @@
     `# ${rep.title}\n\n${rep.simulated ? '> **SIMULYATSIYA** — sintetik ma’lumot, real bozor tahlili emas.\n\n' : ''}Yaratilgan: ${U.fmtDateTime(rep.generatedAt)} (${U.tzLabel()}) · Narx holati: ${U.fmtDate(rep.asOf)} · Manba: ${rep.provider}\n\n` +
     rep.sections.map((s) => `## ${s.num}. ${s.title}\n\n${s.blocks.map(blockMD).join('\n\n')}`).join('\n\n') +
     `\n\n---\n\n${rep.disclaimer}\n`;
+
+  /* ---------- Ovozli o‘qish uchun matn (Claude tts) ---------- */
+  // Belgilar va jadvallar o‘qishga moslanadi; har bir qator ≤ 1800 belgi, jami ≤ 100 qator (platforma chegarasi).
+  const SAY_MAX = 1800;
+  const OYLAR = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+  const sayClean = (s) =>
+    String(s === undefined || s === null ? '' : s)
+      .replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (m, y, mo, d) => `${y}-yil ${+d}-${OYLAR[+mo - 1] || mo}`)
+      .replace(/(\d)\s?–\s?(\d)/g, '$1 dan $2 gacha ')
+      .replace(/(^|[\s(])[−–-](?=\d)/g, '$1minus ')
+      .replace(/(^|[\s(])\+(?=\d)/g, '$1plyus ')
+      .replace(/…/g, ' dan ')
+      .replace(/[|*_#>`]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const cellSay = (c) => sayClean(c && typeof c === 'object' ? c.x + (TONE_TXT[c.tone] && !/ijobiy|salbiy/i.test(c.x) ? ` (${TONE_TXT[c.tone]})` : '') : c);
+  const blockSay = (b) => {
+    if (b.t === 'p') return sayClean(b.x);
+    if (b.t === 'note') return sayClean(b.x);
+    if (b.t === 'ul') return (b.title ? sayClean(b.title) + ': ' : '') + b.items.map((i) => sayClean(i).replace(/[.;]?$/, '.')).join(' ');
+    if (b.t === 'kv') return b.rows.map((r) => `${sayClean(r[0])}: ${cellSay(r[1])}${r[2] ? ', ' + sayClean(r[2]) : ''}.`).join(' ');
+    if (b.t === 'table') {
+      const rows = b.rows.slice(0, 8).map((r) => r.map((c, i) => (i === 0 ? cellSay(c) : `${sayClean(b.head[i])} ${cellSay(c)}`)).join(', ') + '.');
+      return rows.join(' ') + (b.rows.length > 8 ? ` Jadvalda yana ${b.rows.length - 8} ta qator bor, ularni ekranda ko‘ring.` : '');
+    }
+    return '';
+  };
+  const chunks = (text) => {
+    const out = [];
+    let rest = text;
+    while (rest.length > SAY_MAX) {
+      let cut = rest.lastIndexOf('. ', SAY_MAX);
+      if (cut < SAY_MAX / 2) cut = rest.lastIndexOf(' ', SAY_MAX);
+      if (cut <= 0) cut = SAY_MAX;
+      out.push(rest.slice(0, cut + 1).trim());
+      rest = rest.slice(cut + 1).trim();
+    }
+    if (rest) out.push(rest);
+    return out;
+  };
+  /** Hisobotni o‘qish qatorlariga aylantirish. mode: 'full' (10 bo‘lim) yoki 'short' (kirish + yakuniy xulosa). */
+  RP.toSpeech = (rep, mode = 'short') => {
+    const lines = [];
+    const push = (id, label, text) => {
+      for (const t of chunks(text)) if (t) lines.push({ id, label, text: t });
+    };
+    push('intro', 'Kirish', `${sayClean(rep.title)}. ${rep.simulated ? 'Diqqat: bu SIMULYATSIYA, sintetik ma’lumot, real bozor tahlili emas. ' : ''}Narx holati ${sayClean(U.fmtDate(rep.asOf))} sanasiga. Manba: ${sayClean(rep.provider)}.`);
+    const secs = mode === 'short' ? rep.sections.filter((s, i) => i === 0 || s.id === 'xulosa') : rep.sections;
+    for (const s of secs) {
+      const label = `${s.num}. ${s.title.split(',')[0]}`;
+      push(s.id, label, `Bo‘lim ${s.num}. ${sayClean(s.title)}. ` + s.blocks.filter((b) => !(b.t === 'note' && b.x === rep.disclaimer)).map((b) => (mode === 'short' && b.t === 'table' ? 'Jadvalni ekranda ko‘ring.' : blockSay(b))).filter(Boolean).join(' '));
+    }
+    push('disc', 'Ogohlantirish', sayClean(rep.disclaimer));
+    return lines.slice(0, 100);
+  };
 })(typeof window !== 'undefined' ? window : globalThis);

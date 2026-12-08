@@ -323,3 +323,9 @@ li{margin:3px 0}
 .modal-box{background:var(--panel);border-radius:var(--r);padding:20px;max-width:440px;width:100%;box-shadow:var(--shadow)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Ovozli o‘qish paneli */
+.ttsbar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:flex-end;border:1px solid var(--line);background:var(--panel2);border-radius:10px;padding:10px 12px;margin:0 0 14px}
+.ttsbar .field{margin:0;min-width:180px}
+.ttsbar .ttsctl{gap:8px}
+.ttsbar #tts-status{flex:1 1 100%;margin:0}

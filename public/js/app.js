@@ -59,7 +59,7 @@
       focusErrors: false,
       imgOut: '',
     },
-    caps: { ibkr: null, server: null, downloads: false, sample: false },
+    caps: { ibkr: null, server: null, downloads: false, sample: false, tts: false },
   });
   if (!isObj(st.inputs.manual)) st.inputs.manual = {};
   if (!A.PERIOD[st.inputs.period]) st.inputs.period = DEF_INPUTS.period;
@@ -916,6 +916,14 @@
     'drawer-close': closeDrawer,
     rerun,
     'hist-load': (el) => histLoad(+el.dataset.i),
+    'tts-play': () => ttsPlay(),
+    'tts-pause': () => {
+      if (!tts) return;
+      (st.ui.tts.state === 'paused' ? tts.resume() : tts.pause()).catch(() => {});
+    },
+    'tts-stop': () => {
+      if (tts) tts.stop().catch(() => {});
+    },
     'use-ibkr': () => {
       // IBKR taklifini qayta yoqish (oldin simulyatsiya tanlangan bo‘lsa ham) va forma sahifasiga o‘tish.
       st.ui.keepSim = false;
@@ -1096,6 +1104,12 @@
     if (!(t instanceof Element)) return;
     if (t.id === 'csvFile') return void readCsvFile(t.files && t.files[0]);
     if (t.name === 'provider' && t.form && t.form.id === 'f-analysis') return syncProviderSections();
+    if (t.id === 'tts-mode') return void (st.ui.tts.mode = t.value === 'full' ? 'full' : 'short');
+    if (t.id === 'tts-rate') {
+      st.ui.tts.rate = +t.value || 1;
+      if (tts) tts.setRate?.(st.ui.tts.rate).catch(() => {});
+      return;
+    }
     if (t.form && t.form.id === 'f-audit') {
       if (t.name !== 'q') auditFilter(t.form);
       return;
@@ -1143,6 +1157,7 @@
       /* Claude mavjud emas */
     }
     st.caps.sample = AIO.ai.mode === 'sample';
+    await initTts();
     softRender();
     // Oxirgi marta IBKR bilan tahlil qilingan bo‘lsa, simulyatsiyadan keyin o‘sha so‘rov IBKR’dan qayta olinadi.
     if (ib.available && ibkrResume && !st.running) {
@@ -1156,6 +1171,87 @@
     }
   }
   let ibkrResume = null;
+
+  /* ======================= Ovozli o‘qish (Claude tts) ======================= */
+  // Faqat foydalanuvchi bosganda o‘qiladi; brauzerning o‘z ovoziga o‘tilmaydi (foydalanuvchi o‘chirgan bo‘lsa, uni chetlab o‘tmaslik uchun).
+  let tts = null;
+  let ttsLines = [];
+  let ttsLang = null;
+  st.ui.tts = { state: 'idle', mode: 'short', rate: 1, status: '' };
+  const ttsSetStatus = (msg) => {
+    st.ui.tts.status = msg;
+    const el = byId('tts-status');
+    if (el) el.textContent = msg;
+  };
+  const ttsSync = () => {
+    const t = st.ui.tts;
+    const on = t.state !== 'idle';
+    const ctl = $('.ttsbar .ttsctl');
+    if (ctl) ctl.hidden = !on;
+    const pb = $('[data-act="tts-pause"]');
+    if (pb) pb.innerHTML = t.state === 'paused' ? D.ICON.play + 'Davom ettirish' : D.ICON.pause + 'Pauza';
+    const play = $('[data-act="tts-play"]');
+    if (play) play.disabled = t.state === 'starting';
+  };
+  const ttsHide = (msg) => {
+    st.caps.tts = false;
+    tts = null;
+    softRender();
+    D.toast(msg, 'warn');
+  };
+  const TTS_END = {
+    completed: 'O‘qish tugadi.',
+    stopped: 'To‘xtatildi.',
+    viewer_stopped: 'To‘xtatildi.',
+    replaced: '',
+    interrupted: 'Boshqa ovozli amal tufayli to‘xtadi. Qayta bosing.',
+    hidden: 'Sahifa yashirilgani uchun to‘xtadi.',
+    time_limit: 'Pauza juda uzoq davom etgani uchun o‘qish tugadi.',
+    rate_limited: 'Hozircha o‘qish limiti tugadi — birozdan keyin urinib ko‘ring.',
+    upstream_error: 'Ovoz xizmatida xato — o‘qish yarim yo‘lda to‘xtagan bo‘lishi mumkin.',
+  };
+  async function initTts() {
+    tts = await PV.cap('tts');
+    st.caps.tts = !!tts;
+    if (!tts) return;
+    try {
+      const langs = tts.languages ? await tts.languages().catch(() => undefined) : undefined;
+      ttsLang = langs && langs.includes('uz') ? 'uz' : null;
+    } catch (e) {
+      ttsLang = null;
+    }
+    tts.onState(({ state, reason }) => {
+      st.ui.tts.state = state;
+      if (state === 'starting') ttsSetStatus('Tayyorlanmoqda…');
+      if (state === 'paused') ttsSetStatus('Pauza.');
+      if (state === 'idle' && reason) {
+        if (reason === 'not_granted' || reason === 'unavailable') return ttsHide('Ovozli o‘qish bu ko‘rinishda o‘chirilgan yoki mavjud emas. Matn “Yakuniy hisobot” sahifasida.');
+        if (TTS_END[reason] !== '') ttsSetStatus(TTS_END[reason] || TTS_END.upstream_error);
+      }
+      ttsSync();
+    });
+    tts.onLine(({ line }) => {
+      const l = ttsLines[line];
+      if (l) ttsSetStatus(`O‘qilmoqda: ${l.label}${ttsLang ? '' : ' · O‘zbek tili ovozi bo‘lmasa, talaffuz noaniq bo‘lishi mumkin'}`);
+    });
+    tts.setRate?.(st.ui.tts.rate).catch(() => {});
+  }
+  async function ttsPlay() {
+    if (!tts || !st.run) return;
+    const rep = AIO.report.build(st.run);
+    ttsLines = AIO.report.toSpeech(rep, st.ui.tts.mode);
+    const lines = ttsLines.map((l, i) => (ttsLang ? { text: l.text, id: String(i), language: ttsLang } : { text: l.text, id: String(i) }));
+    try {
+      await tts.speak(lines, { rate: st.ui.tts.rate });
+    } catch (e) {
+      const code = e && e.code;
+      if (code === 'stopped') return;
+      if (code === 'not_granted' || code === 'unavailable') return ttsHide('Ovozli o‘qish bu ko‘rinishda o‘chirilgan yoki mavjud emas. Matn “Yakuniy hisobot” sahifasida.');
+      ttsSetStatus(
+        code === 'no_gesture' ? 'Tugmani yana bir marta bosing.' : code === 'busy' ? 'Claude hozir mikrofon yoki savol bilan band — biroz kuting.' : code === 'rate_limited' ? TTS_END.rate_limited : code === 'invalid_argument' ? 'Hisobot matnini o‘qishga tayyorlab bo‘lmadi.' : TTS_END.upstream_error
+      );
+    }
+  }
 
   function boot() {
     buildNav();
