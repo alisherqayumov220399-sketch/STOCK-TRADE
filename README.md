@@ -31,7 +31,9 @@ Aksiyalarni tahlil qiladigan virtual ofis prototipi. Unda 10 ta AI agent ishlayd
 
 - **Simulyatsiya** rejimi hamma joyda ishlaydi.
 - **CSV / qo‘lda kiritish** rejimi ham hamma joyda ishlaydi.
-- **Hisobotni tinglash (Claude ovozi):** Boshqaruv markazidagi tugma yakuniy hisobotni o‘qib beradi: qisqa xulosa (~3 daqiqa) yoki to‘liq 10 bo‘lim, tezlik, pauza va to‘xtatish (Esc). Faqat Claude ichida (Chrome/Edge, desktop) ishlaydi; Safari, Firefox va mobil ilovada tugma ko‘rinmaydi. O‘zbek tili ovozi bo‘lmasa, talaffuz noaniq bo‘lishi mumkin — matn ekranda ham bor.
+- **Hisobotni tinglash:** Boshqaruv markazidagi tugma yakuniy hisobotni o‘qib beradi (qisqa xulosa ~3 daqiqa yoki to‘liq 10 bo‘lim).
+  - **O‘zbekcha, aksentsiz ovoz (asosiy):** ElevenLabs `eleven_v4` modeli va o‘zbekcha ovozlar (Mirjalol, Davronbek, Xurshid, Dilzoda), claude.ai’dagi “Elevenlabs MCP” connectori orqali. Avval narx ko‘rsatiladi (~1 kredit/belgi, qisqa xulosa ~2 800 kredit); tasdiqlamaguningizcha kredit sarflanmaydi. Tayyor ovoz keshda saqlanadi, qayta tinglash bepul. Artefakt xavfsizlik siyosati tashqi audioni sahifa ichida o‘ynatmagani uchun MP3 yangi oynada ochiladi; havola bir necha soat amal qiladi. Faqat 2 ta vosita chaqiriladi: `creative_generate_speech`, `creative_get_flow_run_status`.
+  - **Claude ovozi (zaxira, bepul):** sahifa ichida o‘ynaydi, pauza/tezlik bor, lekin o‘zbekchani chet el aksenti bilan o‘qiydi. Faqat Chrome/Edge (desktop)da.
 - **IBKR connector (faqat o‘qish):** Claude ichidagi asosiy real ma’lumot manbasi. claude.ai’da Interactive Brokers connector ulangan va sahifaga ruxsat berilgan bo‘lsa ishlaydi: kunlik narx tarixi, kotirovka holati, benchmark (SPY va boshqalar) va hisobot sharhlari. Faqat 4 ta o‘qish vositasi chaqiriladi; buyurtma vositalari hech qachon ishlatilmaydi. Batafsil: `docs/malumot-ulash.md`.
 - **Claude izohlari:** agent izohi, agentga savol va grafik rasmi tahlili. Har biri faqat foydalanuvchi tugmani bosganda ishlaydi.
 

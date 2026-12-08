@@ -79,16 +79,41 @@
   };
 
   /* ======================= Boshqaruv markazi ======================= */
-  /** Ovozli o‘qish paneli (Claude tts). Holat app.js dagi st.ui.tts da; matn ekranda — Yakuniy hisobot sahifasida. */
+  /** Ovozli o‘qish paneli: o‘zbekcha ElevenLabs ovozi (connector orqali) yoki Claude ovozi. Holat app.js dagi st.ui.tts da. */
   V.ttsBar = () => {
-    const t = S().ui.tts || {};
-    const on = t.state && t.state !== 'idle';
-    const opt = (v, l, cur) => `<option value="${v}"${String(cur) === String(v) ? ' selected' : ''}>${l}</option>`;
+    const st = S();
+    const t = st.ui.tts || {};
+    const elOk = !!(st.caps.el && st.caps.el.available);
+    const claudeOk = !!st.caps.tts;
+    const voice = t.voice || 'claude';
+    const isClaude = voice === 'claude';
+    const on = isClaude && t.state && t.state !== 'idle';
+    const opt = (v, l, cur) => `<option value="${E(v)}"${String(cur) === String(v) ? ' selected' : ''}>${E(l)}</option>`;
+    const VO = AIO.voice;
+    const voices =
+      (elOk ? `<optgroup label="O‘zbekcha, aksentsiz (ElevenLabs, kredit sarflanadi)">${VO.VOICES.map((v) => opt(v.id, `${v.name} — ${v.note}`, voice)).join('')}</optgroup>` : '') +
+      (claudeOk ? `<optgroup label="Claude ovozi (bepul, chet el aksenti bilan)">${opt('claude', 'Claude ovozi', voice)}</optgroup>` : '');
+    const el = t.el || { phase: 'idle' };
+    const fmtDur = (s) => (U.isNum(s) && s > 0 ? ` · ${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : '');
+    let elHTML = '';
+    if (!isClaude) {
+      if (el.phase === 'confirm')
+        elHTML = `<div class="ttsconfirm"><p><strong>Narx: ${E(U.fmtNum(el.est.credits, 0))} kredit</strong>${el.est.usd ? ` (~$${E(el.est.usd.toFixed(2))})` : ''} · ${E(U.fmtNum(el.est.chars, 0))} belgi · ${el.chunks.length} qism. Kredit ElevenLabs hisobingizdan yechiladi.</p><div class="row"><button class="btn primary sm" data-act="el-confirm">${I.play}Tasdiqlash va tayyorlash</button><button class="btn sm" data-act="el-cancel">Bekor qilish</button></div></div>`;
+      else if (el.phase === 'gen') elHTML = `<div class="row"><button class="btn sm" data-act="el-cancel">${I.stop}To‘xtatish</button></div>`;
+      else if (el.phase === 'ready')
+        elHTML = `<ul class="ttsparts">${el.parts
+          .filter((p) => /^https:\/\//.test(p.url))
+          .map((p) => `<li><a class="btn sm" href="${E(p.url)}" target="_blank" rel="noopener noreferrer">${I.play}${el.parts.length > 1 ? `${p.part}-qism` : 'Tinglash'}</a> <span class="small">${E((p.labels || []).join(', '))}${fmtDur(p.duration)}</span></li>`)
+          .join('')}</ul><p class="small muted">Audio yangi oynada ochiladi: Claude artefakti xavfsizlik sababli tashqi audioni sahifa ichida o‘ynatmaydi. Havola bir necha soat amal qiladi.</p>`;
+    }
+    const busy = el.phase === 'estimating' || el.phase === 'gen';
     return `<div class="ttsbar" role="group" aria-label="Hisobotni ovozli o‘qish">
-<div class="field"><label for="tts-mode">Nima o‘qilsin</label><select id="tts-mode">${opt('short', 'Qisqa xulosa (~3 daqiqa)', t.mode || 'short')}${opt('full', 'To‘liq hisobot, 10 bo‘lim (~20 daqiqa)', t.mode || 'short')}</select></div>
-<div class="field"><label for="tts-rate">Tezlik</label><select id="tts-rate">${[0.8, 1, 1.2, 1.4].map((r) => opt(r, r === 1 ? 'Oddiy' : r + '×', t.rate || 1)).join('')}</select></div>
+<div class="field"><label for="tts-voice">Ovoz</label><select id="tts-voice"${busy ? ' disabled' : ''}>${voices}</select></div>
+<div class="field"><label for="tts-mode">Nima o‘qilsin</label><select id="tts-mode"${busy ? ' disabled' : ''}>${opt('short', 'Qisqa xulosa (~3 daqiqa)', t.mode || 'short')}${opt('full', 'To‘liq hisobot, 10 bo‘lim (~20 daqiqa)', t.mode || 'short')}</select></div>
+${isClaude ? `<div class="field"><label for="tts-rate">Tezlik</label><select id="tts-rate">${[0.8, 1, 1.2, 1.4].map((r) => opt(r, r === 1 ? 'Oddiy' : r + '×', t.rate || 1)).join('')}</select></div>` : ''}
 <div class="row ttsctl"${on ? '' : ' hidden'}><button class="btn sm" data-act="tts-pause">${t.state === 'paused' ? I.play + 'Davom ettirish' : I.pause + 'Pauza'}</button><button class="btn sm" data-act="tts-stop">${I.stop}To‘xtatish</button></div>
-<p class="small muted" id="tts-status" aria-live="polite">${E(t.status || 'Claude ovozi bilan o‘qiladi. Matn “Yakuniy hisobot” sahifasida ham bor. To‘xtatish: Esc.')}</p>
+${elHTML}
+<p class="small muted" id="tts-status" aria-live="polite">${E(t.status || (isClaude ? 'Claude ovozi o‘zbekchani chet el aksenti bilan o‘qiydi. To‘xtatish: Esc.' + (elOk ? '' : ' Aksentsiz o‘zbekcha ovoz uchun claude.ai’da “Elevenlabs MCP” connectorini ulang.') : '“Hisobotni tinglash” bosilganda avval narx ko‘rsatiladi; tasdiqlamaguningizcha kredit sarflanmaydi.'))}</p>
 </div>`;
   };
 
@@ -121,8 +146,8 @@
       const hist = S().history.slice(0, 6);
       return `<div class="wrap">
 <div class="vh"><div><h1>${E(inst.ticker)}: ${E(le ? le.data.label : 'tahlil')}</h1>${V.metaLine(run)}</div>
-<div class="actions">${S().caps.tts ? `<button class="btn" data-act="tts-play" aria-describedby="tts-status">${I.speaker}Hisobotni tinglash</button>` : ''}<a class="btn primary" href="#hisobot">${I.arrow}Yakuniy hisobot</a><a class="btn" href="#tahlil">Yangi tahlil</a></div></div>
-${S().caps.tts ? V.ttsBar() : ''}
+<div class="actions">${S().caps.tts || (S().caps.el && S().caps.el.available) ? `<button class="btn" data-act="tts-play" aria-describedby="tts-status">${I.speaker}Hisobotni tinglash</button>` : ''}<a class="btn primary" href="#hisobot">${I.arrow}Yakuniy hisobot</a><a class="btn" href="#tahlil">Yangi tahlil</a></div></div>
+${S().caps.tts || (S().caps.el && S().caps.el.available) ? V.ttsBar() : ''}
 ${ds.simulated && S().caps.ibkr && S().caps.ibkr.available ? `<div class="note" style="margin-bottom:14px">${I.info || ''}<p><strong>IBKR ulangan.</strong> Bu sahifadagi natijalar SIMULYATSIYA. Real narxlar (IBKR, faqat o‘qish) bilan tahlil qilish uchun tickerni kiriting. <a class="btn sm" href="#tahlil" data-act="use-ibkr">IBKR bilan tahlil</a></p></div>` : ''}
 <dl class="kpis">
 ${kp('Oxirgi yopilish', `${E(U.fmtNum(last.c))} <small>${E(inst.currency)}</small>`, `${E(U.fmtDate(last.t))} · 1 oy ${E(U.fmtPct(ch1, 1, true))}`)}

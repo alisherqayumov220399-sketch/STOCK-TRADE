@@ -20,6 +20,7 @@ export const FILES = [
   'agents/synthesis.js',
   'agents/orchestrator.js',
   'agents/report.js',
+  'ai/voice.js',
 ];
 
 let loaded = false;

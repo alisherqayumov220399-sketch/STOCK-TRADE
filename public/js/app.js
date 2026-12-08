@@ -59,7 +59,7 @@
       focusErrors: false,
       imgOut: '',
     },
-    caps: { ibkr: null, server: null, downloads: false, sample: false, tts: false },
+    caps: { ibkr: null, server: null, downloads: false, sample: false, tts: false, el: null },
   });
   if (!isObj(st.inputs.manual)) st.inputs.manual = {};
   if (!A.PERIOD[st.inputs.period]) st.inputs.period = DEF_INPUTS.period;
@@ -917,6 +917,18 @@
     rerun,
     'hist-load': (el) => histLoad(+el.dataset.i),
     'tts-play': () => ttsPlay(),
+    'el-confirm': () => elGenerate(),
+    'el-cancel': () => {
+      const t = st.ui.tts;
+      if (t.el.phase === 'gen') {
+        elCancel = true;
+        ttsSetStatus('Joriy qism tugagach to‘xtatiladi…');
+        return;
+      }
+      t.el = { phase: 'idle' };
+      t.status = 'Bekor qilindi — kredit sarflanmadi.';
+      ttsBarRefresh();
+    },
     'tts-pause': () => {
       if (!tts) return;
       (st.ui.tts.state === 'paused' ? tts.resume() : tts.pause()).catch(() => {});
@@ -1104,7 +1116,21 @@
     if (!(t instanceof Element)) return;
     if (t.id === 'csvFile') return void readCsvFile(t.files && t.files[0]);
     if (t.name === 'provider' && t.form && t.form.id === 'f-analysis') return syncProviderSections();
-    if (t.id === 'tts-mode') return void (st.ui.tts.mode = t.value === 'full' ? 'full' : 'short');
+    if (t.id === 'tts-mode' || t.id === 'tts-voice') {
+      if (t.id === 'tts-mode') st.ui.tts.mode = t.value === 'full' ? 'full' : 'short';
+      else {
+        st.ui.tts.voice = t.value;
+        try {
+          root.localStorage && root.localStorage.setItem('aio.voice', t.value);
+        } catch (e) {
+          /* ixtiyoriy */
+        }
+        if (t.value !== 'claude' && tts && st.ui.tts.state !== 'idle') tts.stop().catch(() => {});
+      }
+      if (st.ui.tts.el.phase !== 'gen') st.ui.tts.el = { phase: 'idle' };
+      st.ui.tts.status = '';
+      return ttsBarRefresh();
+    }
     if (t.id === 'tts-rate') {
       st.ui.tts.rate = +t.value || 1;
       if (tts) tts.setRate?.(st.ui.tts.rate).catch(() => {});
@@ -1158,6 +1184,15 @@
     }
     st.caps.sample = AIO.ai.mode === 'sample';
     await initTts();
+    st.caps.el = await AIO.voice.status().catch(() => ({ available: false }));
+    {
+      // Saqlangan ovoz tanlovini mavjud imkoniyatlarga moslash
+      const t = st.ui.tts;
+      const elOk = !!st.caps.el.available;
+      const known = AIO.voice.VOICES.some((v) => v.id === t.voice);
+      if (t.voice === 'claude' && !st.caps.tts && elOk) t.voice = AIO.voice.VOICES[0].id;
+      else if (t.voice !== 'claude' && (!known || !elOk)) t.voice = elOk ? AIO.voice.VOICES[0].id : 'claude';
+    }
     softRender();
     // Oxirgi marta IBKR bilan tahlil qilingan bo‘lsa, simulyatsiyadan keyin o‘sha so‘rov IBKR’dan qayta olinadi.
     if (ib.available && ibkrResume && !st.running) {
@@ -1177,7 +1212,14 @@
   let tts = null;
   let ttsLines = [];
   let ttsLang = null;
-  st.ui.tts = { state: 'idle', mode: 'short', rate: 1, status: '' };
+  let voicePref = null;
+  try {
+    voicePref = root.localStorage && root.localStorage.getItem('aio.voice');
+  } catch (e) {
+    voicePref = null;
+  }
+  // voice: ElevenLabs ovoz id si (o‘zbekcha, aksentsiz) yoki 'claude' (bepul, chet el aksenti bilan)
+  st.ui.tts = { state: 'idle', mode: 'short', rate: 1, status: '', voice: voicePref || AIO.voice.VOICES[0].id, el: { phase: 'idle' } };
   const ttsSetStatus = (msg) => {
     st.ui.tts.status = msg;
     const el = byId('tts-status');
@@ -1236,8 +1278,88 @@
     });
     tts.setRate?.(st.ui.tts.rate).catch(() => {});
   }
+  const ttsBarRefresh = () => {
+    const el = $('.ttsbar');
+    if (el) swap(el, V.ttsBar());
+  };
+  const useClaudeVoice = () => st.ui.tts.voice === 'claude';
+  const elKey = () => (st.run ? `${st.run.id}|${st.ui.tts.voice}|${st.ui.tts.mode}` : '');
+  const EL_CACHE = 'aio.voice.parts';
+  const elLoadCache = () => {
+    try {
+      const c = JSON.parse((root.localStorage && root.localStorage.getItem(EL_CACHE)) || 'null');
+      if (c && c.key === elKey() && c.parts.every((x) => !x.expiresAt || x.expiresAt > Date.now() + 60000)) return c.parts;
+    } catch (e) {
+      /* kesh yo‘q */
+    }
+    return null;
+  };
+  const elSaveCache = (parts) => {
+    try {
+      root.localStorage && root.localStorage.setItem(EL_CACHE, JSON.stringify({ key: elKey(), parts }));
+    } catch (e) {
+      /* saqlanmasa ham ishlayveradi */
+    }
+  };
+  let elCancel = false;
+  const elError = (e) => (e && e.message) || (e && e.code === 'capability_disabled' ? 'Connector bu ko‘rinishda mavjud emas.' : PV.mcpMessage ? PV.mcpMessage(e) : 'ElevenLabs bilan bog‘lanib bo‘lmadi.');
+  /** 1-qadam: narxni hisoblash va tasdiq so‘rash (kredit sarflanmaydi). */
+  async function elPrepare() {
+    const t = st.ui.tts;
+    const cached = elLoadCache();
+    if (cached) {
+      t.el = { phase: 'ready', parts: cached, key: elKey() };
+      t.status = 'Avval tayyorlangan ovoz — qayta kredit sarflanmaydi.';
+      return ttsBarRefresh();
+    }
+    const rep = AIO.report.build(st.run);
+    const chunks = AIO.voice.chunkLines(AIO.report.toSpeech(rep, t.mode));
+    t.el = { phase: 'estimating', chunks, key: elKey() };
+    t.status = 'Narx hisoblanmoqda (kredit sarflanmaydi)…';
+    ttsBarRefresh();
+    try {
+      const est = await AIO.voice.estimate(chunks, t.voice);
+      if (t.el.key !== elKey()) return;
+      t.el = { phase: 'confirm', chunks, est, key: elKey() };
+      t.status = '';
+    } catch (e) {
+      t.el = { phase: 'idle' };
+      t.status = 'Narxni olib bo‘lmadi: ' + elError(e);
+    }
+    ttsBarRefresh();
+  }
+  /** 2-qadam: foydalanuvchi tasdiqlagandan keyin ovoz yaratish. */
+  async function elGenerate() {
+    const t = st.ui.tts;
+    if (t.el.phase !== 'confirm') return;
+    const { chunks, est, key } = t.el;
+    elCancel = false;
+    t.el = { phase: 'gen', chunks, est, key, part: 1, of: chunks.length };
+    t.status = `Ovoz tayyorlanmoqda: 1/${chunks.length} qism… (har qism ~10–60 soniya)`;
+    ttsBarRefresh();
+    try {
+      const r = await AIO.voice.generate(chunks, t.voice, {
+        flowId: est.flowId,
+        isCancelled: () => elCancel,
+        onProgress: ({ part, of, phase }) => {
+          if (phase === 'start') ttsSetStatus(`Ovoz tayyorlanmoqda: ${part}/${of} qism… (har qism ~10–60 soniya)`);
+        },
+      });
+      if (t.el.key !== key) return;
+      t.el = { phase: 'ready', parts: r.parts, key };
+      t.status = 'Tayyor. Havola yangi oynada ochiladi.';
+      elSaveCache(r.parts);
+    } catch (e) {
+      t.el = { phase: 'idle' };
+      t.status = e && e.code === 'cancelled' ? 'Bekor qilindi. Tayyorlanib bo‘lgan qism uchun kredit yechilgan bo‘lishi mumkin.' : 'Ovoz tayyorlanmadi: ' + elError(e);
+    }
+    ttsBarRefresh();
+  }
+
   async function ttsPlay() {
-    if (!tts || !st.run) return;
+    if (!st.run) return;
+    if (!useClaudeVoice()) return elPrepare();
+    if (!tts) return;
     const rep = AIO.report.build(st.run);
     ttsLines = AIO.report.toSpeech(rep, st.ui.tts.mode);
     const lines = ttsLines.map((l, i) => (ttsLang ? { text: l.text, id: String(i), language: ttsLang } : { text: l.text, id: String(i) }));
