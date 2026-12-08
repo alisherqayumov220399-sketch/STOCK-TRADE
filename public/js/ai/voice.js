@@ -14,8 +14,8 @@
   VO.MODEL = 'eleven_v4'; // o‘zbek tilini qo‘llaydigan model (2026-12-08 da /v1/models orqali tekshirilgan)
   /** ElevenLabs kutubxonasidagi o‘zbekcha ovozlar (creative_list_voices, language=uz). */
   VO.VOICES = [
+    { id: 'agoC45V78njTIxYzwmSb', name: 'Davronbek', note: 'erkak, jurnalist' }, // standart ovoz (foydalanuvchi tanlovi)
     { id: 'cfWx14ZbaEUT4BjIA5tH', name: 'Mirjalol', note: 'erkak, xotirjam, analitik' },
-    { id: 'agoC45V78njTIxYzwmSb', name: 'Davronbek', note: 'erkak, jurnalist' },
     { id: 'IluxroSWBqNzncj4b13Q', name: 'Xurshid', note: 'erkak, yangiliklar' },
     { id: 'dQR1p9Ft6NUixxE7xn1l', name: 'Dilzoda', note: 'ayol, yumshoq' },
   ];

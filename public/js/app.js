@@ -1121,7 +1121,7 @@
       else {
         st.ui.tts.voice = t.value;
         try {
-          root.localStorage && root.localStorage.setItem('aio.voice', t.value);
+          root.localStorage && root.localStorage.setItem('aio.voice.v2', t.value);
         } catch (e) {
           /* ixtiyoriy */
         }
@@ -1214,7 +1214,7 @@
   let ttsLang = null;
   let voicePref = null;
   try {
-    voicePref = root.localStorage && root.localStorage.getItem('aio.voice');
+    voicePref = root.localStorage && root.localStorage.getItem('aio.voice.v2');
   } catch (e) {
     voicePref = null;
   }
