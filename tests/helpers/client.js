@@ -14,6 +14,7 @@ export const FILES = [
   'data/csv.js',
   'data/simulation.js',
   'data/providers.js',
+  'data/account.js',
   'agents/base.js',
   'agents/data-agents.js',
   'agents/market-agents.js',

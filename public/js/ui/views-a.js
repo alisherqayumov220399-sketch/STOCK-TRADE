@@ -56,16 +56,6 @@
   const liveResult = (id) => (S().running ? S().live[id] : S().run && S().run.res[id]);
 
   /* ---------- Ish stoli (desk) va mini ro‘yxat ---------- */
-  V.deskHTML = (id) => {
-    const m = A.byId[id];
-    const st = V.agentStatus(id);
-    const r = liveResult(id);
-    const show = r && st !== 'running' && st !== 'waiting';
-    return `<button class="desk s-${E(st)}" data-agent="${id}" data-desk="${id}" aria-label="${E(m.name)}: ${E((A.STATUS[st] || {}).label || st)}. Batafsil ochish">
-<span class="lamp">${D.statusBadge(st)}</span><span class="nm">${E(m.name)}</span><span class="uz">${E(m.uz)}</span>
-<span class="out">${E(show ? r.headline : m.role)}</span>
-<span class="ft">${show && id !== 'validator' && id !== 'redteam' && id !== 'lead' ? D.stanceChip(r.stance) : ''}${show ? D.confMeter(r.confidence, true) : ''}</span></button>`;
-  };
   V.miniHTML = (id) => {
     const st = V.agentStatus(id);
     const r = liveResult(id);
@@ -186,31 +176,7 @@ ${le && le.status === 'done' ? `<hr class="sep"><h3>Bosh tahlilchi xulosasi</h3>
   V.legend = (withPattern) =>
     `<ul class="legend" aria-label="Grafik belgilari"><li class="lg-c"><span class="sw sw-up"></span>O‘sish kuni</li><li class="lg-c"><span class="sw sw-dn"></span>Pasayish kuni</li><li class="lg-l"><span class="sw sw-l" style="border-color:var(--ink)"></span>Kunlik yopilish (shamlar sig‘magani uchun chiziq)</li><li><span class="sw sw-l" style="border-color:var(--c-sma50)"></span>SMA50</li><li><span class="sw sw-l" style="border-color:var(--c-sma200)"></span>SMA200</li><li><span class="sw sw-d" style="border-color:var(--c-up)"></span>Support</li><li><span class="sw sw-d" style="border-color:var(--c-dn)"></span>Resistance</li>${withPattern ? '<li><span class="sw sw-l" style="border-color:var(--accent)"></span>Pattern</li>' : ''}</ul>`;
 
-  /* ======================= AI ofis ======================= */
-  V.ofis = {
-    html() {
-      const run = S().run;
-      const ds = S().running ? S().liveDs : run && run.ds;
-      const feed = ds
-        ? ds.sources.map((s) => `<div><span><b>${E(s.label)}</b> · ${E(s.provider)}</span><span>${E(AIO.report.KIND[s.kind] || s.kind)} · as of ${E(U.fmtDate(s.asOf))}</span></div>`).join('') + (ds.notes && ds.notes.length ? `<p class="small muted" style="margin:6px 0 0">${E(ds.notes.length)} ta izoh audit jurnalida.</p>` : '')
-        : `<p class="muted">${S().running ? 'Ma’lumot yuklanmoqda…' : 'Tahlil boshlanmagan.'}</p>`;
-      const desk = (ids) => ids.map(V.deskHTML).join('');
-      return `<div class="wrap">
-<div class="vh"><div><h1>AI ofis: 10 agentning ish joyi</h1><p class="meta">${ds && ds.simulated ? D.tape() : ''}<span id="of-progress">${E(V.progress())}</span>${ds ? `<span>${E(ds.instrument.ticker)} · ${E(ds.request.market)}</span>` : ''}</p></div>
-<div class="actions"><button class="btn primary" data-act="rerun" ${S().running ? 'disabled' : ''}>${I.refresh}Qayta ishga tushirish</button><a class="btn" href="#hisobot">Hisobot</a></div></div>
-<ul class="legend" aria-label="Holat belgilari">${['waiting', 'running', 'needs_data', 'done', 'error'].map((s) => `<li>${D.statusBadge(s)}</li>`).join('')}</ul>
-<div class="floor" aria-label="Ofis rejasi">
-<section class="room room-entry" aria-label="Qabul"><h3><b>Qabul</b> · ma’lumot nazorati</h3>${desk(['validator'])}</section>
-<section class="room room-feed" aria-label="Kiruvchi ma’lumotlar"><h3><b>Kiruvchi ma’lumotlar</b> · manba va sana</h3><div class="feed">${feed}</div></section>
-<section class="room room-hall" aria-label="Tahlil zali"><h3><b>Tahlil zali</b> · parallel ishlaydi</h3>${desk(['macro', 'fundamental', 'technical', 'quant', 'news'])}</section>
-<section class="room room-risk" aria-label="Risk bo‘limi"><h3><b>Risk bo‘limi</b></h3>${desk(['risk', 'portfolio'])}</section>
-<section class="room room-red" aria-label="Red Team"><h3><b>Red Team</b> xonasi</h3>${desk(['redteam'])}</section>
-<section class="room room-lead" aria-label="Bosh tahlilchi"><h3><b>Bosh tahlilchi</b> kabineti</h3>${desk(['lead'])}</section>
-</div>
-<p class="flow">Ish tartibi: Data Validator → Makro, Fundamental, Texnik, Yangiliklar (parallel) → Kvant va Risk → Portfel → Red Team → Bosh tahlilchi. Har bir stolni bosing: tahlil, dalillar, manbalar, noaniqliklar va boshqa agentlardan farqli xulosalar ochiladi.</p>
-</div>`;
-    },
-  };
+  /* AI ofis sahifasi: ui/office.js (piksel xonalar). */
 
   /* ======================= Aksiya tahlili (forma) ======================= */
   const opt = (v, label, sel) => `<option value="${E(v)}"${sel ? ' selected' : ''}>${E(label)}</option>`;

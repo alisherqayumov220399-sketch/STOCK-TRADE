@@ -60,6 +60,8 @@
       imgOut: '',
     },
     caps: { ibkr: null, server: null, downloads: false, sample: false, tts: false, el: null },
+    // IBKR hisobi faqat xotirada turadi (localStorage’ga yozilmaydi); faqat foydalanuvchi bosganda o‘qiladi.
+    account: { data: null, loading: false, error: null },
   });
   if (!isObj(st.inputs.manual)) st.inputs.manual = {};
   if (!A.PERIOD[st.inputs.period]) st.inputs.period = DEF_INPUTS.period;
@@ -423,8 +425,9 @@
     if (had) n.focus({ preventScroll: true });
   }
   function patchAgent(id) {
-    for (const el of $$(`[data-desk="${id}"]`)) swap(el, V.deskHTML(id));
     for (const el of $$(`[data-mini="${id}"]`)) swap(el, V.miniHTML(id));
+    for (const el of $$(`[data-px="${id}"]`)) swap(el, V.pxAgentById(id));
+    for (const el of $$(`[data-roster="${id}"]`)) swap(el, V.rosterBtn(id));
     for (const el of $$('#of-progress, #cc-progress')) el.textContent = V.progress();
     if (st.ui.drawer.id === id) renderDrawer();
   }
@@ -942,6 +945,18 @@
       if (st.inputs.provider === 'simulation') Object.assign(st.inputs, { ticker: 'DEMO' });
       root.location.hash = '#tahlil';
     },
+    'acct-load': () => acctLoad(),
+    'acct-apply': () => {
+      const a = st.account.data;
+      if (!a) return;
+      const rows = AIO.account.toPortfolio(a, st.portfolio);
+      if (!rows.length) return D.toast('Qiymati musbat pozitsiya yo‘q.', 'warn');
+      st.portfolio = rows;
+      st.portfolioMeta = { sample: false, source: `IBKR hisob (faqat o‘qish), ${rows.length} ta pozitsiya`, asOf: a.asOf };
+      persist(['portfolio', 'portfolioMeta']);
+      D.toast(`${rows.length} ta pozitsiya Portfel agentiga berildi. Sektorlarni Portfel sahifasida belgilashingiz mumkin.`, 'pos');
+      recompute('IBKR hisobidagi pozitsiyalar');
+    },
     'show-pattern': (el) => {
       st.ui.chart.pattern = +el.dataset.i;
       render({ silent: true });
@@ -1206,6 +1221,25 @@
     }
   }
   let ibkrResume = null;
+
+  /* ======================= IBKR hisobi (faqat o‘qish) ======================= */
+  async function acctLoad() {
+    const ac = st.account;
+    if (ac.loading) return;
+    ac.loading = true;
+    ac.error = null;
+    softRender();
+    const log = [];
+    try {
+      ac.data = await AIO.account.load((action, detail) => log.push({ t: Date.now(), action, detail }));
+      D.toast(`IBKR hisobi yuklandi: ${ac.data.totals.count} ta pozitsiya.`, 'pos');
+    } catch (e) {
+      ac.error = 'IBKR hisobini o‘qib bo‘lmadi: ' + PV.mcpMessage(e) + (ac.data ? ' Oldingi holat ko‘rsatilmoqda.' : '');
+    } finally {
+      ac.loading = false;
+      softRender();
+    }
+  }
 
   /* ======================= Ovozli o‘qish (Claude tts) ======================= */
   // Faqat foydalanuvchi bosganda o‘qiladi; brauzerning o‘z ovoziga o‘tilmaydi (foydalanuvchi o‘chirgan bo‘lsa, uni chetlab o‘tmaslik uchun).

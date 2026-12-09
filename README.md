@@ -8,7 +8,7 @@ Aksiyalarni tahlil qiladigan virtual ofis prototipi. Unda 10 ta AI agent ishlayd
 
 - **8 sahifa va hisobot:**
   - Command Center
-  - AI Office Floor (agent holatlari: Kutmoqda / Tahlil qilmoqda / Ma’lumot kerak / Tugadi)
+  - AI Office Floor: piksel xonalarda 10 ta animatsiyali personaj (uxlaydi — kutmoqda, yozadi — tahlil qilmoqda, qo‘l ko‘taradi — ma’lumot so‘ramoqda, turadi — tugadi). Holat matn bilan ham yoziladi; personajni bossangiz agent paneli ochiladi. Shu sahifada IBKR hisob xonasi bor
   - Stock Analysis formasi
   - Charts & Patterns
   - Risk Desk
@@ -35,6 +35,7 @@ Aksiyalarni tahlil qiladigan virtual ofis prototipi. Unda 10 ta AI agent ishlayd
   - **O‘zbekcha, aksentsiz ovoz (asosiy):** ElevenLabs `eleven_v4` modeli va o‘zbekcha ovozlar (Davronbek (standart), Mirjalol, Xurshid, Dilzoda), claude.ai’dagi “Elevenlabs MCP” connectori orqali. Avval narx ko‘rsatiladi (~1 kredit/belgi, qisqa xulosa ~2 800 kredit); tasdiqlamaguningizcha kredit sarflanmaydi. Tayyor ovoz keshda saqlanadi, qayta tinglash bepul. Artefakt xavfsizlik siyosati tashqi audioni sahifa ichida o‘ynatmagani uchun MP3 yangi oynada ochiladi; havola bir necha soat amal qiladi. Faqat 2 ta vosita chaqiriladi: `creative_generate_speech`, `creative_get_flow_run_status`.
   - **Claude ovozi (zaxira, bepul):** sahifa ichida o‘ynaydi, pauza/tezlik bor, lekin o‘zbekchani chet el aksenti bilan o‘qiydi. Faqat Chrome/Edge (desktop)da.
 - **IBKR connector (faqat o‘qish):** Claude ichidagi asosiy real ma’lumot manbasi. claude.ai’da Interactive Brokers connector ulangan va sahifaga ruxsat berilgan bo‘lsa ishlaydi: kunlik narx tarixi, kotirovka holati, benchmark (SPY va boshqalar) va hisobot sharhlari. Faqat 4 ta o‘qish vositasi chaqiriladi; buyurtma vositalari hech qachon ishlatilmaydi. Batafsil: `docs/malumot-ulash.md`.
+- **IBKR hisobingiz (faqat o‘qish):** AI ofisdagi “IBKR hisob xonasi” va Portfel sahifasida “IBKR hisobimni yuklash” tugmasi bor. U sof likvid qiymat (NAV), naqd pul, ochiq pozitsiyalar, ochiq P&L va sektor taqsimotini o‘qiydi. “Pozitsiyalarni Portfel agentiga berish” tugmasi ularni portfel tahliliga qo‘shadi (naqd pulsiz). Hisob ma’lumoti faqat xotirada turadi, hisob raqami ko‘rsatilmaydi va saqlanmaydi. Buyurtma yuborilmaydi.
 - **Claude izohlari:** agent izohi, agentga savol va grafik rasmi tahlili. Har biri faqat foydalanuvchi tugmani bosganda ishlaydi.
 
 ### 2. Oddiy statik sayt (serversiz)
@@ -121,7 +122,9 @@ public/            brauzer ilovasi (build talab qilinmaydi)
   js/data/         simulyatsiya, CSV, provayderlar (simulyatsiya, CSV, IBKR, server)
   js/agents/       10 agent, orkestrator, hisobot
   js/ai/           Claude bilan ishlash (izoh, savol, rasm)
-  js/ui/           DOM, grafiklar, sahifalar
+  js/data/account.js  IBKR hisobi (faqat o‘qish): balans, pozitsiyalar, taqsimot
+  js/ui/           DOM, grafiklar, sahifalar; office.js — piksel ofis
+  assets/office/   piksel personaj va xona rasmlari (BeeKeeper, MIT — LICENSE.txt)
   js/app.js        holat, marshrutlar, hodisalar
 server/            Node server: statik fayllar + faqat o‘qiladigan API proksi
   providers/       Twelve Data, Alpha Vantage, Finnhub, FRED normalizatorlari

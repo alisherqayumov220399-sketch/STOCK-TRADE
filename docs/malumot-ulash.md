@@ -18,7 +18,7 @@ Hisobotning 1-bo‘limida va har bir agent kartasida ikkalasi ham ko‘rsatiladi
 
 ## 1. Claude ichida: Interactive Brokers (IBKR) connector
 
-Bu rejim connector’ni **faqat o‘qish uchun** ishlatadi. Sahifa manifestida quyidagi to‘rtta vosita e’lon qilingan, xolos:
+Bu rejim connector’ni **faqat o‘qish uchun** ishlatadi. Sahifa manifestida quyidagi sakkizta o‘qish vositasi e’lon qilingan, xolos:
 
 | Vosita | Nima uchun |
 |---|---|
@@ -26,8 +26,13 @@ Bu rejim connector’ni **faqat o‘qish uchun** ishlatadi. Sahifa manifestida q
 | `get_price_history` | 2 yillik kunlik OHLCV (`ONE_DAY`) |
 | `get_price_snapshot` | Oxirgi narx, kotirovka holati (REALTIME/DELAYED), 52 haftalik oraliq, tarixiy volatillik, dividend daromadi |
 | `search_earnings_insights` | Oxirgi 12 oy va keyingi 4 oydagi hisobot sharhlari (yangiliklar agenti va katalizatorlar uchun) |
+| `get_account_summary` | Hisob: NAV, naqd pul, xarid qobiliyati, marja (faqat tugma bosilganda) |
+| `get_account_positions` | Ochiq pozitsiyalar: soni, narx, qiymat, o‘rtacha narx, ochiq P&L |
+| `get_account_balances` | Valyuta bo‘yicha balans va umumiy ochiq P&L |
+| `get_pa_allocation` (`type: ALL`) | Sektor, mamlakat va aktiv turi bo‘yicha NAV taqsimoti |
 
-- **Ishlatilmaydigan vositalar:** buyurtma yaratish yoki yuborish, alert, watchlist va hisob ma’lumotlari bilan ishlaydigan vositalar manifestga kiritilmagan. Ilova ularni chaqira olmaydi.
+- **Ishlatilmaydigan vositalar:** buyurtma yaratish yoki yuborish, alert, watchlist va savdolar tarixi bilan ishlaydigan vositalar manifestga kiritilmagan. Ilova ularni chaqira olmaydi.
+- **Hisob ma’lumotlari:** faqat “IBKR hisobimni yuklash” bosilganda o‘qiladi (keshsiz), faqat sahifa xotirasida turadi va localStorage’ga yozilmaydi. Hisob raqami olinmaydi va ko‘rsatilmaydi. “Pozitsiyalarni Portfel agentiga berish” bosilsa, faqat ticker va qiymatlar portfel jadvaliga yoziladi (bu jadval brauzeringizda saqlanadi). IBKR pozitsiya bo‘yicha sektor bermaydi: sektorlar “Ko‘rsatilmagan” bo‘lib keladi, Portfel agenti buni chegara buzilishi deb emas, noaniqlik deb yozadi. Sektorni Portfel sahifasida o‘zingiz belgilashingiz mumkin. `tests/account.test.js` sintetik namunalar bilan sinaydi (haqiqiy hisob ma’lumoti repoga kiritilmaydi).
 - **Qanday yoqiladi:**
   1. claude.ai → Sozlamalar → Connectors bo‘limida Interactive Brokers’ni ulang.
   2. Artefaktni oching. Connector topilsa, Boshqaruv markazida “IBKR bilan tahlil” tugmasi chiqadi, formada esa IBKR manbasi oldindan tanlanadi.

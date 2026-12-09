@@ -366,11 +366,12 @@
         return { available: false, note: PV.mcpMessage(e) };
       }
     },
-    call: async (tool, input, log) => {
+    call: async (tool, input, log, opts) => {
       const mcp = await PV.cap('mcp');
       if (!mcp) throw { code: 'capability_disabled' };
       const t0 = Date.now();
-      const attempt = () => mcp.callTool(IB, tool, input, { cache: { staleTime: 60000, gcTime: 300000 } });
+      const cache = opts && opts.cache ? opts.cache : { staleTime: 60000, gcTime: 300000 };
+      const attempt = () => mcp.callTool(IB, tool, input, { cache });
       let res;
       try {
         res = await attempt();

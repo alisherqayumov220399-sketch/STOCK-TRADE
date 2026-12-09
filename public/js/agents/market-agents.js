@@ -362,7 +362,9 @@
       const hhiB = hhi(wts(hold));
       const hhiA = hhi(wts(after));
       const limS = lim.sectorLimitPct > 0 ? lim.sectorLimitPct / 100 : 0.3;
-      const breach = Object.keys(sA).filter((k) => sA[k] > limS && !/keng bozor|etf/i.test(k));
+      // Sektori noma’lum aktivlar bitta “sektor” emas — chegara buzilishi deb hisoblanmaydi, noaniqlik sifatida yoziladi.
+      const breach = Object.keys(sA).filter((k) => sA[k] > limS && !/keng bozor|etf|ko‘rsatilmagan/i.test(k));
+      const unknownSec = sA['Ko‘rsatilmagan'] || 0;
       // Korrelyatsiya va volatillik
       const series = {};
       const ps = ctx.portSeries || {};
@@ -439,6 +441,7 @@
       ];
       if (assumed) r.uncertainties.push(`${assumed} ta juftlik uchun umumiy sanalar yetarli emas — korrelyatsiya 0,5 deb taxmin qilindi.`);
       if (ds.simulated) r.uncertainties.push('Portfel aktivlarining narx qatorlari ham sintetik (SIMULYATSIYA).');
+      if (unknownSec > 0.05) r.uncertainties.push(`Portfelning ${U.fmtPct(unknownSec, 0)} qismi uchun sektor ko‘rsatilmagan, shuning uchun sektor konsentratsiyasi to‘liq baholanmadi. Portfel sahifasida sektorlarni belgilang.`);
       r.data = { hold, after, total, proposed, proposedSrc, sB, sA, hhiB, hhiA, breach, limS, corr: cm, avgCorr, volB: before.vol, volA: afterV.vol, mcr: afterV.mcr, riskShare, wCand, coverage, missing, assumed, candidate: tk, sector };
       r.log.push({ action: 'Portfel ta’siri hisoblandi', detail: `HHI ${U.fmtNum(hhiB, 3)}→${U.fmtNum(hhiA, 3)}, o‘rtacha korrelyatsiya ${U.fmtNum(avgCorr, 2)}, qamrov ${U.fmtPct(coverage, 0)}`, inputs: ['px', 'portfolio'] });
       return r;

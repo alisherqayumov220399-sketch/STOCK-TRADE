@@ -148,9 +148,10 @@ ${R.uncertainties.length ? `<h4>Noaniqliklar va taxminlar</h4>${D.list(R.uncerta
 ${D.table(['Ticker', 'Sektor', `Qiymat, ${st.settings.accountCurrency}`, ''], rows.map((h, i) => [{ html: `<input aria-label="Ticker ${i + 1}" name="t${i}" value="${E(h.ticker)}" maxlength="15" autocomplete="off">` }, { html: `<select aria-label="Sektor ${i + 1}" name="s${i}">${V.SECTORS.map((s) => `<option${s === h.sector ? ' selected' : ''}>${E(s)}</option>`).join('')}</select>` }, { html: `<input aria-label="Qiymat ${i + 1}" name="v${i}" type="number" inputmode="decimal" step="any" min="0" value="${E(h.value)}">` }, { html: `<button type="button" class="iconbtn" data-act="port-del" data-i="${i}" aria-label="${E(h.ticker || 'Qator')} ni o‘chirish">${I.trash}</button>` }]), { empty: 'Aktiv yo‘q — qator qo‘shing', cls: 'port', stack: true })}
 ${inpSrc(st)}
 <div class="row" style="margin-top:10px"><button type="button" class="btn" data-act="port-add">${I.plus}Qator qo‘shish</button><button type="submit" class="btn primary">Saqlash va qayta hisoblash</button><button type="button" class="btn ghost" data-act="port-sample">Namuna portfel</button><button type="button" class="btn ghost" data-act="port-clear">Tozalash</button></div></form>`;
-      if (!run) return `<div class="wrap"><div class="vh"><div><h1>Portfel</h1></div></div><section class="panel">${editor}</section></div>`;
+      const acct = `<section class="panel" style="margin-top:14px" aria-label="IBKR hisobim"><div class="ph"><h2>IBKR hisobim</h2><p class="sub">Faqat o‘qish · balans va ochiq pozitsiyalar</p></div>${V.acctPanel({ full: true })}</section>`;
+      if (!run) return `<div class="wrap"><div class="vh"><div><h1>Portfel</h1></div></div>${acct}<section class="panel" style="margin-top:14px">${editor}</section></div>`;
       const P = run.res.portfolio;
-      if (!ok(P)) return `<div class="wrap"><div class="vh"><div><h1>Portfel ta’siri</h1>${V.metaLine(run)}</div></div><section class="panel">${needBox(P)}</section><section class="panel" style="margin-top:14px"><h2>Portfel tarkibi</h2>${editor}</section></div>`;
+      if (!ok(P)) return `<div class="wrap"><div class="vh"><div><h1>Portfel ta’siri</h1>${V.metaLine(run)}</div></div><section class="panel">${needBox(P)}</section>${acct}<section class="panel" style="margin-top:14px"><h2>Portfel tarkibi</h2>${editor}</section></div>`;
       const d = P.data;
       const secs = [...new Set(Object.keys(d.sB).concat(Object.keys(d.sA)))].sort((a, b) => (d.sA[b] || 0) - (d.sA[a] || 0));
       const mx = Math.max(d.limS, ...secs.map((k) => Math.max(d.sA[k] || 0, d.sB[k] || 0))) * 1.08;
@@ -168,7 +169,7 @@ ${inpSrc(st)}
 </section>
 <section class="panel"><div class="ph"><h2>Korrelyatsiya matritsasi</h2><p class="sub">Kunlik daromadlar, umumiy davr</p></div><p class="small muted">Ko‘k — manfiy, kulrang — nolga yaqin, qizil — ijobiy korrelyatsiya; har katakda qiymat yozilgan. * — tahlil qilinayotgan aksiya.</p>${heat}
 ${d.missing.length ? `<p class="small muted">Narx qatori yo‘q: ${E(d.missing.join(', '))}.</p>` : ''}</section></div>
-<section class="panel" style="margin-top:14px"><h2>Portfel tarkibi</h2><p class="sub">${E(st.portfolioMeta.sample ? 'Namuna' : st.portfolioMeta.source || 'Siz kiritgan')}</p>${editor}</section></div>`;
+${acct}<section class="panel" style="margin-top:14px"><h2>Portfel tarkibi</h2><p class="sub">${E(st.portfolioMeta.sample ? 'Namuna' : st.portfolioMeta.source || 'Siz kiritgan')}</p>${editor}</section></div>`;
     },
   };
   function inpSrc(st) {
