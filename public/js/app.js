@@ -369,18 +369,24 @@
     mi.newsText = txt('newsText');
     mi.catText = txt('catText');
     mi.wideCsvText = txt('wideText');
+    // Qo‘shimcha ma’lumotlar qaysi ticker uchun kiritilganini eslab qolamiz: IBKR tahlilida boshqa tickerga qo‘llanmaydi.
+    const extraKey = (m) => JSON.stringify([m.fundamentals, m.macro, String(m.newsText || '').trim(), String(m.catText || '').trim()]);
+    const prevM = prev.manual || {};
+    if (extraKey(mi) !== extraKey(prevM) || !prevM.extraTicker) mi.extraTicker = inputs.ticker;
     if (inputs.provider === 'manual') {
       if (!mi.csvText.trim()) errs.push('OHLCV CSV faylini yuklang yoki matnini joylashtiring.');
       if (!mi.sourceName) errs.push('Narx ma’lumoti manbasining nomini kiriting — manbasiz ma’lumot tahlilga kiritilmaydi.');
+      if (U.isNum(mi.currentPrice) && mi.currentPrice <= 0) errs.push('Joriy narx musbat son bo‘lishi kerak.');
+      if (U.isNum(mi.currentPrice) && (!mi.currentPriceSource || !mi.currentPriceAsOf)) errs.push('Joriy narx uchun manba va sanani kiriting.');
+      if (mi.benchCsvText.trim() && !mi.benchSource) errs.push('Benchmark CSV uchun manba nomini kiriting.');
+    }
+    if (inputs.provider === 'manual' || inputs.provider === 'ibkr') {
       const bad = FUND.map((k) => 'f_' + k)
         .concat(MACRO.map((k) => 'm_' + k), ['currentPrice'])
         .filter((id) => Number.isNaN(numv(id)));
       if (bad.length) errs.push('Son noto‘g‘ri kiritilgan: ' + bad.map(labelOf).join(', ') + '.');
       if (FUND.some((k) => U.isNum(fu[k])) && (!fu.source || !U.isNum(U.parseDateKey(fu.asOfKey)))) errs.push('Fundamental ko‘rsatkichlar uchun manba va hisobot sanasini kiriting (yoki maydonlarni bo‘shating).');
       if (MACRO.some((k) => U.isNum(mc[k])) && (!mc.source || !U.isNum(U.parseDateKey(mc.asOfKey)))) errs.push('Makro ko‘rsatkichlar uchun manba va sanani kiriting (yoki maydonlarni bo‘shating).');
-      if (U.isNum(mi.currentPrice) && mi.currentPrice <= 0) errs.push('Joriy narx musbat son bo‘lishi kerak.');
-      if (U.isNum(mi.currentPrice) && (!mi.currentPriceSource || !mi.currentPriceAsOf)) errs.push('Joriy narx uchun manba va sanani kiriting.');
-      if (mi.benchCsvText.trim() && !mi.benchSource) errs.push('Benchmark CSV uchun manba nomini kiriting.');
       errs.push(...parseNews(mi.newsText).errors, ...parseCats(mi.catText).errors);
     }
     return { inputs, errors: errs };
@@ -391,7 +397,7 @@
     if (!form) return;
     const p = radio(form, 'provider') || 'simulation';
     form.dataset.provider = p;
-    for (const k of ['simulation', 'manual', 'ibkr', 'server']) for (const el of $$('.p-' + k, form)) el.hidden = k !== p;
+    for (const el of $$('.p-simulation, .p-manual, .p-ibkr, .p-server', form)) el.hidden = !el.classList.contains('p-' + p);
   }
 
   /* ======================= Tahlil oqimi ======================= */

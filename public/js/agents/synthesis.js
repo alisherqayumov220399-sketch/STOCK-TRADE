@@ -99,6 +99,7 @@
       }
       if (Nd && Nd.earningsSoon) add('news', 'Ssenariylar silliq davom etadi', `${U.fmtDate(Nd.earningsSoon.date)} — hisobot e’loni: narx gap bilan ochilishi mumkin, stop darajasi himoya kafolatlamaydi.`, 'o‘rta');
       if (!Fd) add('fundamental', 'Xulosa to‘liq', 'Fundamental ma’lumot yo‘q — kompaniya holati umuman baholanmagan.', 'o‘rta');
+      else if (Fd.mode === 'earnings') add('fundamental', 'Xulosa to‘liq', 'Fundamental baho faqat choraklik hisobot natijalariga asoslangan — qarz, naqd pul va erkin pul oqimi ko‘rilmagan.', 'o‘rta');
       if (!Nd) add('news', 'Muhim voqea yo‘q', 'Yangiliklar manbasi yo‘q — muhim xabar o‘tkazib yuborilgan bo‘lishi mumkin.', 'o‘rta');
       pts.sort((a, b) => SEV_RANK[a.severity] - SEV_RANK[b.severity]);
 

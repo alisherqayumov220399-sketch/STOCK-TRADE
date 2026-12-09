@@ -18,14 +18,15 @@ Hisobotning 1-bo‘limida va har bir agent kartasida ikkalasi ham ko‘rsatiladi
 
 ## 1. Claude ichida: Interactive Brokers (IBKR) connector
 
-Bu rejim connector’ni **faqat o‘qish uchun** ishlatadi. Sahifa manifestida quyidagi sakkizta o‘qish vositasi e’lon qilingan, xolos:
+Bu rejim connector’ni **faqat o‘qish uchun** ishlatadi. Sahifa manifestida quyidagi to‘qqizta o‘qish vositasi e’lon qilingan, xolos:
 
 | Vosita | Nima uchun |
 |---|---|
 | `search_contracts` | Tickerni IBKR kontrakt raqamiga (conid) aylantirish |
 | `get_price_history` | 2 yillik kunlik OHLCV (`ONE_DAY`) |
 | `get_price_snapshot` | Oxirgi narx, kotirovka holati (REALTIME/DELAYED), 52 haftalik oraliq, tarixiy volatillik, dividend daromadi |
-| `search_earnings_insights` | Oxirgi 12 oy va keyingi 4 oydagi hisobot sharhlari (yangiliklar agenti va katalizatorlar uchun) |
+| `search_earnings_insights` | Oxirgi 15 oy va keyingi 4 oydagi hisobot sharhlari ro‘yxati (katalizatorlar uchun) |
+| `get_earnings_insight` | Oxirgi 4 ta chorak hisoboti: tushum, EPS, o‘tgan yilga nisbatan o‘zgarish, prognozdan farq, KPI, rahbariyat yo‘riqnomasi, IBKR baholagan mavzular va manba havolalari (Fundamental va Yangiliklar agentlari uchun) |
 | `get_account_summary` | Hisob: NAV, naqd pul, xarid qobiliyati, marja (faqat tugma bosilganda) |
 | `get_account_positions` | Ochiq pozitsiyalar: soni, narx, qiymat, o‘rtacha narx, ochiq P&L |
 | `get_account_balances` | Valyuta bo‘yicha balans va umumiy ochiq P&L |
@@ -41,7 +42,11 @@ Bu rejim connector’ni **faqat o‘qish uchun** ishlatadi. Sahifa manifestida q
   5. Oxirgi tahlil IBKR bilan bo‘lgan bo‘lsa, sahifa qayta ochilganda avval simulyatsiya ko‘rsatiladi, so‘ng o‘sha so‘rov IBKR’dan jim tarzda qayta olinadi. Connector mavjud bo‘lmasa, bu haqda ogohlantirish chiqadi.
 - **Cheklovlar:**
   - Narx real vaqtda yoki kechiktirilgan bo‘lishi IBKR obunangizga bog‘liq. Kotirovka holati manba izohida ko‘rsatiladi.
-  - Fundamental va makro ma’lumotlarni connector bermaydi. Ular CSV/qo‘lda kiritilmasa, tegishli agentlar “Ma’lumot kerak” holatida qoladi.
+  - **Fundamental — cheklangan rejim:** connector balans, qarz, naqd pul va erkin pul oqimini bermaydi. Shuning uchun Fundamental agent faqat choraklik hisobotlar asosida ishlaydi: tushum va EPS o‘sishi, prognozdan farq, P/E (TTM — faqat 4 ta ketma-ket chorak bo‘lsa), KPI. Ishonch 45% dan oshmaydi, sarlavhada “Hisobotlar asosida (cheklangan)” yoziladi, Red Team esa bu cheklovni alohida qayd etadi.
+  - **Yangiliklar:** IBKR hisobot sharhidagi baholangan mavzular (ijobiy/neytral/salbiy) yangilik sifatida beriladi; kayfiyat manbasi “IBKR reytingi” deb ko‘rsatiladi. Sharh matni ingliz tilida.
+  - **Kichik yoki OTC aksiyalar:** IBKR ularning ko‘pchiligi uchun hisobot sharhi bermaydi. Bunda Fundamental va Yangiliklar agentlari “Ma’lumot kerak” holatida qoladi va qaysi ma’lumot kerakligini aytadi.
+  - **Qo‘shimcha ma’lumotlar (ixtiyoriy):** IBKR rejimida formada shu bo‘lim bor. U yerga fundamental ko‘rsatkichlar (qarz, naqd pul, FCF, aksiyalar soni), makro va yangiliklarni manba va sana bilan kiritish mumkin. Ular faqat kiritilgan tickerga qo‘llanadi; boshqa ticker tahlilida e’tiborsiz qoladi va bu izohda yoziladi. Manba yoki sana bo‘lmasa, qabul qilinmaydi.
+  - Makro ma’lumotni connector bermaydi: qo‘shimcha ma’lumotlarda kiritilmasa, Makro agent “Ma’lumot kerak” holatida qoladi.
   - Narxlar IBKR “Last” (savdo) barlari, oddiy savdo soatlari. Dividend/split tuzatishlari IBKR qoidalariga bog‘liq; Data Validator barlardagi 52 haftalik oraliqni kotirovkadagisi bilan solishtiradi (±3%).
   - Javoblarni o‘qish 2026-12-07 da real IBKR javob shakllari bilan tekshirilgan: ustunli `get_price_history` (`time/open/high/low/close/volume` massivlari), `results[]` li `search_contracts`, ichki obyektli `get_price_snapshot`, `insights[]`. `tests/ibkr.test.js` shu shakllardagi sintetik namunalar bilan sinaydi. Javob kutilganidan farq qilsa, ilova uni taxmin bilan to‘ldirmaydi: xatoni ochiq aytadi.
   - Bitta ticker bir nechta birjada bo‘lsa, tanlangan bozorga mos birja, so‘ng AQSh listingi tanlanadi; muqobillar soni hisobotda yoziladi.

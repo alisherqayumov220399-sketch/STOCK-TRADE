@@ -314,6 +314,70 @@
   });
 
   /* ======================= 3. FUNDAMENTAL ======================= */
+
+  /** Balans va pul oqimi yo‘q, lekin IBKR choraklik hisobotlari bor: cheklangan, hisobotlarga asoslangan baho.
+   * Faqat hisobotda yozilgan raqamlar ishlatiladi; balans, qarz va FCF baholanmaydi va bu ochiq aytiladi. */
+  function earningsOnly(ctx, r, f, present) {
+    const ds = ctx.ds;
+    const E = ds.earnings;
+    const qs = E.quarters;
+    const q0 = qs[0];
+    const price = U.last(ds.bars).c;
+    const pct = (x) => (U.isNum(x) ? x / 100 : NaN);
+    const revYoY = pct(q0.rev.yoy);
+    const epsYoY = pct(q0.eps.yoy);
+    const withEst = qs.filter((q) => U.isNum(q.eps.act) && U.isNum(q.eps.est));
+    const beats = withEst.filter((q) => q.eps.act > q.eps.est).length;
+    const epsSurp = U.isNum(q0.eps.act) && U.isNum(q0.eps.est) && q0.eps.est !== 0 ? (q0.eps.act - q0.eps.est) / Math.abs(q0.eps.est) : NaN;
+    const revSurp = U.isNum(q0.rev.act) && U.isNum(q0.rev.est) && q0.rev.est > 0 ? (q0.rev.act - q0.rev.est) / q0.rev.est : NaN;
+    const ttm = E.ttm;
+    const epsTTM = f && U.isNum(f.epsTTM) ? f.epsTTM : ttm ? ttm.epsTTM : NaN;
+    const pe = U.isNum(epsTTM) && epsTTM > 0 ? price / epsTTM : NaN;
+    const sc = [];
+    const growth = U.isNum(revYoY) ? (revYoY > 0.15 ? 1 : revYoY > 0.05 ? 0.5 : revYoY >= 0 ? 0 : -1) : null;
+    if (growth !== null) sc.push(growth);
+    if (U.isNum(epsYoY)) sc.push(epsYoY > 0.15 ? 1 : epsYoY > 0 ? 0.3 : -1);
+    if (withEst.length >= 2) sc.push(beats / withEst.length >= 0.75 ? 0.5 : beats / withEst.length <= 0.25 ? -0.5 : 0);
+    const kpiR = U.sum(qs[0].kpis.map((k) => k.rating || 0));
+    if (q0.kpis.length) sc.push(U.clamp(kpiR / q0.kpis.length, -1, 1) * 0.5);
+    const valS = !U.isNum(pe) ? (U.isNum(epsTTM) && epsTTM <= 0 ? -0.5 : null) : pe < 15 ? 1 : pe < 25 ? 0.3 : pe < 40 ? -0.3 : -1;
+    const quality = sc.length ? U.mean(sc) : 0;
+    const total = 0.7 * quality + 0.3 * (valS ?? 0);
+    r.stance = total > 0.3 ? 1 : total < -0.3 ? -1 : 0;
+    const age = Math.round((U.todayUTC(ctx.now) - (E.asOf || 0)) / U.DAY);
+    // Ishonch past: balans, qarz va pul oqimi ko‘rilmagan; ma’lumot IBKR tayyorlagan hisobot sharhidan.
+    r.confidence = A.capConf(ctx, Math.min(0.45, 0.2 + 0.04 * qs.length + (age < 120 ? 0.05 : 0) + (U.isNum(pe) ? 0.05 : 0)));
+    const F = r.findings;
+    const tn = (x, a, b) => (!U.isNum(x) ? 'neu' : x >= a ? 'pos' : x <= b ? 'neg' : 'neu');
+    F.push({ label: `Tushum (${q0.fiscal || 'oxirgi chorak'})`, value: U.fmtCompact(q0.rev.act), note: U.isNum(revYoY) ? `Yillik o‘sish ${U.fmtPct(revYoY, 1, true)}${U.isNum(revSurp) ? `; kutilgandan ${U.fmtPct(revSurp, 1, true)}` : ''}` : 'O‘sish ma’lumoti yo‘q', tone: tn(revYoY, 0.05, -0.0001) });
+    F.push({ label: `EPS (${q0.fiscal || 'oxirgi chorak'})`, value: U.isNum(q0.eps.act) ? U.fmtNum(q0.eps.act, 2) : '—', note: `${U.isNum(epsYoY) ? `Yillik ${U.fmtPct(epsYoY, 1, true)}` : ''}${U.isNum(epsSurp) ? `; kutilgan ${U.fmtNum(q0.eps.est, 2)} → farq ${U.fmtPct(epsSurp, 1, true)}` : ''}`, tone: tn(epsYoY, 0.05, -0.0001) });
+    if (withEst.length) F.push({ label: 'Kutilgandan yuqori choraklar (EPS)', value: `${beats}/${withEst.length}`, note: 'IBKR hisobotlaridagi kutilgan (estimate) qiymatga nisbatan', tone: withEst.length >= 2 ? tn(beats / withEst.length, 0.75, 0.25) : 'neu' });
+    F.push({ label: 'P/E (TTM)', value: U.isNum(pe) ? U.fmtNum(pe, 1) + '×' : U.isNum(epsTTM) && epsTTM <= 0 ? 'Zarar (P/E yo‘q)' : 'Hisoblanmadi', note: U.isNum(pe) ? `Joriy narx / 4 chorak EPS yig‘indisi (${ttm ? ttm.periods.join(', ') : f.source})` : 'Ketma-ket 4 chorak EPS topilmadi', tone: valS === null ? 'neu' : valS >= 0.3 ? 'pos' : valS <= -0.3 ? 'neg' : 'neu' });
+    if (ttm) F.push({ label: 'Tushum (TTM)', value: U.fmtCompact(ttm.revenueTTM), note: `4 chorak yig‘indisi: ${ttm.periods.join(', ')}`, tone: 'neu' });
+    for (const k of q0.kpis.slice(0, 3)) F.push({ label: k.name, value: k.value || '—', note: k.text.slice(0, 160), tone: k.rating === 1 ? 'pos' : k.rating === -1 ? 'neg' : 'neu' });
+    r.evidence = []
+      .concat(q0.keyMetrics.map((x) => `${q0.fiscal}: ${x}`))
+      .concat(q0.guidance.map((x) => `Rahbariyat prognozi: ${x}`))
+      .concat(q0.citations.slice(0, 3).map((c) => `Manba: ${c.title} — ${c.url}`))
+      .slice(0, 10);
+    const growTxt = growth === null ? 'baholanmadi' : growth >= 0.5 ? 'kuchli' : growth >= 0 ? 'sust' : 'manfiy';
+    r.headline = `Hisobotlar asosida (cheklangan): o‘sish ${growTxt}${U.isNum(revYoY) ? ` (tushum ${U.fmtPct(revYoY, 0, true)})` : ''}${U.isNum(pe) ? `, P/E ${U.fmtNum(pe, 1)}` : ''}`;
+    r.summary = `To‘liq moliyaviy hisobot (balans, qarz, pul oqimi) yo‘q, shuning uchun baho faqat IBKR’dagi ${qs.length} ta chorak hisoboti natijalariga asoslangan: tushum va EPS dinamikasi, kutilgan natijadan farq va asosiy KPI’lar. Biznes sifati va baholanish to‘liq baholanmadi — bu xulosa ishonchi past.`;
+    r.sources = A.srcFrom(ds, ['earn', 'fund', 'px']);
+    r.uncertainties = [
+      'Balans (qarz, naqd pul), erkin pul oqimi va marjalar tahlil qilinmadi — moliyaviy barqarorlik noma’lum.',
+      'Raqamlar IBKR tayyorlagan hisobot sharhidan olingan (ichida manba havolalari bor); rasmiy hisobot (10-Q/10-K) bilan solishtirish tavsiya etiladi.',
+      'Kutilgan (estimate) qiymatlar konsensus bo‘lib, manbasi va hisoblash usuli sharhda ochiq ko‘rsatilmagan bo‘lishi mumkin.',
+      `Oxirgi hisobot ${U.isNum(age) ? age + ' kun' : 'noma’lum muddat'} oldin.`,
+    ];
+    if (q0.risks.length) r.uncertainties.push(...q0.risks.slice(0, 3).map((x) => `Hisobotdagi risk: ${x}`));
+    if (f && present) r.uncertainties.push(`Mavjud fundamental maydonlar: ${present}/10.`);
+    r.requests.push({ what: 'Jami qarz, pul mablag‘lari, erkin pul oqimi (FCF), EBITDA va aksiyalar soni (manba + sana bilan)', why: 'Balans va pul oqimi sifatini baholash; to‘liq Fundamental tahlil uchun', priority: 'yuqori' });
+    r.data = { mode: 'earnings', pe, epsTTM, revYoY, epsYoY, beats, nEst: withEst.length, quality, total, age };
+    r.log.push({ action: 'Cheklangan fundamental baho (IBKR hisobotlari)', detail: `${qs.length} chorak; tushum YoY ${U.fmtPct(revYoY, 1, true)}, EPS YoY ${U.fmtPct(epsYoY, 1, true)}, P/E ${U.fmtNum(pe, 1)}`, inputs: ['earn', 'px'] });
+    return r;
+  }
+
   A.register('fundamental', {
     needs: ['validator'],
     run(ctx) {
@@ -321,6 +385,7 @@
       const ds = ctx.ds;
       const f = ds.fundamentals;
       const present = f ? A.FUND_KEYS.filter(([k]) => U.isNum(f[k])).length : 0;
+      if ((!f || present < 4) && ds.earnings && ds.earnings.quarters.length) return earningsOnly(ctx, r, f, present);
       if (!f || present < 4) {
         r.status = 'needs_data';
         r.headline = f ? `Fundamental ma’lumot yetarli emas (${present}/10 maydon)` : 'Fundamental ma’lumot yo‘q';
@@ -456,7 +521,7 @@
       r.evidence = items.slice(0, 8).map((x) => `${U.fmtDate(x.date)} · ${x.source}: “${x.headline}” → ${x.s > 0 ? 'ijobiy' : x.s < 0 ? 'salbiy' : 'neytral'} (${x.how})`);
       r.headline = `Yangiliklar foni ${ws > 0.2 ? 'ijobiy' : ws < -0.2 ? 'salbiy' : 'neytral/aralash'} (${items.length} xabar)${earningsSoon ? `; hisobot ${Math.round((earningsSoon.date - today) / U.DAY)} kundan keyin` : ''}`;
       r.summary = `${items.length} ta sanasi va manbasi bor xabar ko‘rildi; yangi xabarlarga ko‘proq vazn berildi. ${lex ? `${lex} ta xabar sentimenti avtomatik lug‘at bilan baholandi — bu taxminiy.` : ''} ${inHorizon.length ? `Investitsiya ufqi ichida ${inHorizon.length} ta katalizator bor; ular narxda keskin harakat (gap) keltirishi mumkin.` : 'Ufq ichida ma’lum katalizator yo‘q.'}`;
-      r.sources = A.srcFrom(ds, ['news']);
+      r.sources = A.srcFrom(ds, ['news', 'news-user', 'earn']);
       r.uncertainties = ['Faqat ulangan yoki kiritilgan manbalardagi xabarlar ko‘rildi; muhim xabarlar tushib qolgan bo‘lishi mumkin.', 'Xabarlar narxga allaqachon ta’sir qilgan bo‘lishi mumkin (“priced in”).'];
       if (lex) r.uncertainties.push('Lug‘at asosidagi sentiment kontekstni (masalan, “zarar kamaydi”) noto‘g‘ri baholashi mumkin.');
       if (all.length > valid.length) r.uncertainties.push(`${all.length - valid.length} ta xabar sana/manba yo‘qligi sababli chiqarib tashlandi.`);

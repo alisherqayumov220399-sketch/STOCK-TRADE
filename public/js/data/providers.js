@@ -36,6 +36,52 @@
 
   /* ---------- 2. CSV / qo‘lda kiritish ---------- */
   const pctField = (x) => (U.isNum(x) ? x / 100 : undefined);
+  /** Foydalanuvchi kiritgan fundamental, makro, yangilik va katalizatorlar (faqat manba va sana bilan). CSV va IBKR rejimlarida. */
+  PV.applyUserData = (ds, inp, retrievedAt) => {
+    if (!inp) return ds;
+    const f = inp.fundamentals;
+    if (f && Object.keys(f).some((k) => U.isNum(f[k]))) {
+      if (!f.source || !U.isNum(f.asOf)) ds.notes.push('Fundamental ma’lumotlar manbasi yoki sanasi ko‘rsatilmagan — ular tahlilga kiritilmadi.');
+      else {
+        ds.fundamentals = {
+          period: 'TTM (foydalanuvchi kiritgan)',
+          asOf: f.asOf,
+          source: f.source,
+          revenueTTM: f.revenueTTM,
+          revenueGrowth: pctField(f.revenueGrowth),
+          grossMargin: pctField(f.grossMargin),
+          operatingMargin: pctField(f.operatingMargin),
+          netIncomeTTM: f.netIncomeTTM,
+          fcfTTM: f.fcfTTM,
+          totalDebt: f.totalDebt,
+          cash: f.cash,
+          ebitdaTTM: f.ebitdaTTM,
+          sharesOut: f.sharesOut,
+          epsTTM: f.epsTTM,
+          dividendYield: pctField(f.dividendYield),
+          priceRef: f.priceRef,
+        };
+        ds.sources.push({ id: 'fund', label: 'Fundamental ko‘rsatkichlar', provider: f.source, kind: 'user', asOf: f.asOf, retrievedAt, note: 'Qo‘lda kiritilgan' });
+      }
+    }
+    const m = inp.macro;
+    if (m && Object.keys(m).some((k) => U.isNum(m[k]))) {
+      if (!m.source || !U.isNum(m.asOf)) ds.notes.push('Makro ma’lumotlar manbasi yoki sanasi ko‘rsatilmagan — ular tahlilga kiritilmadi.');
+      else {
+        ds.macro = Object.assign({}, m);
+        ds.sources.push({ id: 'macro', label: 'Makro ko‘rsatkichlar', provider: m.source, kind: 'user', asOf: m.asOf, retrievedAt, note: 'Qo‘lda kiritilgan' });
+      }
+    }
+    const news = (inp.news || []).filter((n) => n && n.headline);
+    if (news.length) {
+      ds.news = (ds.news || []).concat(news.map((n) => ({ date: n.date, source: n.source, headline: n.headline, url: n.url, sentiment: n.sentiment, sentimentSource: U.isNum(n.sentiment) ? 'user' : null, type: n.type || 'other' })));
+      ds.sources.push({ id: ds.sources.some((x) => x.id === 'news') ? 'news-user' : 'news', label: 'Yangiliklar (siz kiritgan)', provider: 'Foydalanuvchi kiritgan (har bir xabar o‘z manbasi bilan)', kind: 'user', asOf: Math.max(...news.map((n) => (U.isNum(n.date) ? n.date : 0))) || null, retrievedAt, note: `${news.length} ta xabar` });
+    }
+    const cats = (inp.catalysts || []).filter((c) => c && c.event && U.isNum(c.date));
+    ds.catalysts = (ds.catalysts || []).concat(cats);
+    return ds;
+  };
+
   PV.manual = {
     id: 'manual',
     name: 'CSV / qo‘lda kiritish',
@@ -88,45 +134,7 @@
       if (U.isNum(inp.currentPrice) && inp.currentPrice > 0) {
         ds.snapshot = { last: inp.currentPrice, asOf: inp.currentPriceAsOf || retrievedAt, source: inp.currentPriceSource || 'Foydalanuvchi kiritgan joriy narx', status: 'USER' };
       }
-      const f = inp.fundamentals;
-      if (f && Object.keys(f).some((k) => U.isNum(f[k]))) {
-        if (!f.source || !U.isNum(f.asOf)) ds.notes.push('Fundamental ma’lumotlar manbasi yoki sanasi ko‘rsatilmagan — ular tahlilga kiritilmadi.');
-        else {
-          ds.fundamentals = {
-            period: 'TTM (foydalanuvchi kiritgan)',
-            asOf: f.asOf,
-            source: f.source,
-            revenueTTM: f.revenueTTM,
-            revenueGrowth: pctField(f.revenueGrowth),
-            grossMargin: pctField(f.grossMargin),
-            operatingMargin: pctField(f.operatingMargin),
-            netIncomeTTM: f.netIncomeTTM,
-            fcfTTM: f.fcfTTM,
-            totalDebt: f.totalDebt,
-            cash: f.cash,
-            ebitdaTTM: f.ebitdaTTM,
-            sharesOut: f.sharesOut,
-            epsTTM: f.epsTTM,
-            dividendYield: pctField(f.dividendYield),
-            priceRef: f.priceRef,
-          };
-          ds.sources.push({ id: 'fund', label: 'Fundamental ko‘rsatkichlar', provider: f.source, kind: 'user', asOf: f.asOf, retrievedAt, note: 'Qo‘lda kiritilgan' });
-        }
-      }
-      const m = inp.macro;
-      if (m && Object.keys(m).some((k) => U.isNum(m[k]))) {
-        if (!m.source || !U.isNum(m.asOf)) ds.notes.push('Makro ma’lumotlar manbasi yoki sanasi ko‘rsatilmagan — ular tahlilga kiritilmadi.');
-        else {
-          ds.macro = Object.assign({}, m);
-          ds.sources.push({ id: 'macro', label: 'Makro ko‘rsatkichlar', provider: m.source, kind: 'user', asOf: m.asOf, retrievedAt, note: 'Qo‘lda kiritilgan' });
-        }
-      }
-      const news = (inp.news || []).filter((n) => n && n.headline);
-      if (news.length) {
-        ds.news = news.map((n) => ({ date: n.date, source: n.source, headline: n.headline, url: n.url, sentiment: n.sentiment, sentimentSource: U.isNum(n.sentiment) ? 'user' : null, type: n.type || 'other' }));
-        ds.sources.push({ id: 'news', label: 'Yangiliklar', provider: 'Foydalanuvchi kiritgan (har bir xabar o‘z manbasi bilan)', kind: 'user', asOf: Math.max(...news.map((n) => (U.isNum(n.date) ? n.date : 0))) || null, retrievedAt, note: `${news.length} ta xabar` });
-      }
-      ds.catalysts = (inp.catalysts || []).filter((c) => c && c.event && U.isNum(c.date));
+      PV.applyUserData(ds, inp, retrievedAt);
       ds.wideText = inp.wideCsvText || '';
       return ds;
     },
@@ -146,7 +154,7 @@
    * Manifestda faqat bozor ma’lumotini o‘qiydigan vositalar e’lon qilinadi.
    * Buyurtma yaratish/yuborish vositalari umuman ishlatilmaydi va e’lon qilinmaydi. */
   const IB = 'Interactive Brokers (IBKR)';
-  const IB_TOOLS = ['search_contracts', 'get_price_history', 'get_price_snapshot', 'search_earnings_insights'];
+  const IB_TOOLS = ['search_contracts', 'get_price_history', 'get_price_snapshot', 'search_earnings_insights', 'get_earnings_insight'];
 
   const MCP_COPY = {
     needs_reauth: 'IBKR ulanishi muddati tugagan. claude.ai → Sozlamalar → Connectors bo‘limida qayta ulang.',
@@ -348,6 +356,51 @@
       }));
   };
 
+  /** get_earnings_insight: bitta chorak hisobotining tafsiloti. Yo‘q maydonlar null qoladi (0 deb olinmaydi). */
+  const RATING = { positive: 1, negative: -1, neutral: 0 };
+  PV.parseInsightDetail = (raw) => {
+    const d = PV.asObj(raw);
+    if (!d || typeof d !== 'object') return null;
+    const e = d.earnings && typeof d.earnings === 'object' ? d.earnings : {};
+    const n = (x) => (x === null || x === undefined || x === '' ? null : U.isNum(+x) ? +x : null);
+    const txt = (x, max = 400) => (typeof x === 'string' ? x.trim().slice(0, max) : '');
+    const lines = (x, max = 6) => (Array.isArray(x) ? x : typeof x === 'string' ? x.split('\n') : []).map((y) => txt(String(y || ''), 400)).filter(Boolean).slice(0, max);
+    const rated = (list) =>
+      (Array.isArray(list) ? list : [])
+        .filter((t) => t && (t.name || t.title))
+        .map((t) => ({ name: txt(t.name || t.title, 80), text: txt(t.relationship || t.description || '', 300), value: txt(t.value || '', 60), rating: RATING[String(t.rating || '').toLowerCase()] ?? null, kind: txt(t.type || '', 20) }));
+    const fy = txt(String(e.fiscal_year || ''), 6);
+    const fp = txt(String(e.fiscal_period || ''), 6);
+    return {
+      id: String(d.id || ''),
+      type: String(d.type || '').toLowerCase(),
+      title: txt(d.title || '', 200),
+      created: PV.parseTime(d.created_at || ''),
+      date: PV.parseTime(e.reporting_date || d.reporting_date || ''),
+      fiscal: fp || fy ? `${fp} FY${fy}`.trim() : '',
+      fkey: fy && fp ? `${fy}-${fp}` : null,
+      eps: { est: n(e.estimated_eps), act: n(e.actual_eps), yoy: n(e.actual_eps_yoy), surprise: n(e.surprise_eps) },
+      rev: { est: n(e.estimated_revenue), act: n(e.actual_revenue), yoy: n(e.actual_revenue_yoy), surprise: n(e.surprise_revenue) },
+      kpis: rated(d.kpis).slice(0, 6),
+      themes: rated(d.themes).concat(rated(d.other_themes)).slice(0, 10),
+      keyMetrics: lines(d.key_metrics, 4),
+      guidance: lines(d.guidance_update, 3),
+      risks: lines(d.risk_assessment_update, 5),
+      citations: (Array.isArray(d.citations) ? d.citations : []).filter((c) => c && /^https:\/\//.test(String(c.url || ''))).map((c) => ({ url: String(c.url).slice(0, 300), title: txt(c.title || c.url, 160) })).slice(0, 6),
+    };
+  };
+
+  /** Chorak hisobotlaridan TTM: faqat 4 ta ketma-ket, takrorlanmaydigan chorak va ~13 oy ichida bo‘lsa. */
+  PV.earningsTTM = (quarters) => {
+    const q = quarters.filter((x) => x.fkey && U.isNum(x.date) && U.isNum(x.rev.act) && U.isNum(x.eps.act));
+    const uniq = [];
+    for (const x of q) if (!uniq.some((y) => y.fkey === x.fkey)) uniq.push(x);
+    if (uniq.length < 4) return null;
+    const four = uniq.slice(0, 4);
+    if (four[0].date - four[3].date > 400 * U.DAY) return null;
+    return { revenueTTM: U.sum(four.map((x) => x.rev.act)), epsTTM: U.sum(four.map((x) => x.eps.act)), periods: four.map((x) => x.fiscal) };
+  };
+
   PV.ibkr = {
     id: 'ibkr',
     name: 'IBKR connector (faqat o‘qish)',
@@ -452,19 +505,45 @@
       try {
         const now = new Date();
         const iso = (y, m) => new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10) + 'T00:00:00Z';
-        const start = iso(now.getUTCFullYear(), now.getUTCMonth() - 12);
+        const start = iso(now.getUTCFullYear(), now.getUTCMonth() - 15);
         const end = iso(now.getUTCFullYear(), now.getUTCMonth() + 4);
-        const raw = await PV.ibkr.call('search_earnings_insights', { contract_ids: [ct.conid], start, end, size: 8 }, log);
+        const raw = await PV.ibkr.call('search_earnings_insights', { contract_ids: [ct.conid], start, end, size: 12 }, log);
         const items = PV.parseInsights(raw).sort((a, b) => (b.date || 0) - (a.date || 0));
-        for (const it of items.slice(0, 8)) {
+        for (const it of items.slice(0, 12)) {
           const kind = it.type === 'preview' ? 'oldindan sharh' : it.type === 'recap' ? 'hisobotdan keyin' : it.type || 'sharh';
           if (U.isNum(it.date) && it.date > U.todayUTC()) ds.catalysts.push({ date: it.date, event: 'Hisobot e’loni: ' + it.title, importance: 'yuqori', source: `${IB} · earnings insights` });
           else ds.news.push({ date: U.isNum(it.date) ? it.date : U.isNum(it.created) ? it.created : null, source: `${IB} · earnings insights (${kind})`, headline: it.title, type: 'earnings', sentiment: null });
         }
-        if (items.length) ds.sources.push({ id: 'news', label: 'Hisobot sharhlari (earnings insights)', provider: `${IB} · search_earnings_insights`, kind: 'connector', asOf: retrievedAt, retrievedAt, note: `${items.length} ta yozuv, oxirgi 12 oy` });
-        else ds.notes.push('IBKR oxirgi 12 oyda bu aksiya uchun hisobot sharhi qaytarmadi; yangiliklar tahlili cheklangan.');
+        if (items.length) ds.sources.push({ id: 'news', label: 'Hisobot sharhlari (earnings insights)', provider: `${IB} · search_earnings_insights`, kind: 'connector', asOf: retrievedAt, retrievedAt, note: `${items.length} ta yozuv, oxirgi 15 oy` });
+        else ds.notes.push('IBKR oxirgi 15 oyda bu aksiya uchun hisobot sharhi qaytarmadi (kichik kompaniyalarda bu tez-tez uchraydi). Fundamental va yangiliklar uchun ma’lumotni “Qo‘shimcha ma’lumotlar” bo‘limida manbasi bilan kiritishingiz mumkin.');
+        // Oxirgi 4 ta chorak hisobotining tafsiloti: EPS va tushum (haqiqiy va kutilgan), KPI, prognoz, risklar, manba havolalari.
+        const recaps = items.filter((it) => it.type === 'recap' && it.id).slice(0, 4);
+        if (recaps.length) {
+          const got = await Promise.all(recaps.map((it) => PV.ibkr.call('get_earnings_insight', { id: it.id }, log).then(PV.parseInsightDetail, (e) => (ds.notes.push(`Hisobot tafsiloti olinmadi (${U.fmtDate(it.date)}): ${PV.mcpMessage(e)}`), null))));
+          const quarters = got.filter((x) => x && (U.isNum(x.rev.act) || U.isNum(x.eps.act) || x.kpis.length)).sort((a, b) => (b.date || 0) - (a.date || 0));
+          if (quarters.length) {
+            const asOf = quarters[0].date || quarters[0].created;
+            ds.earnings = { quarters, asOf, source: `${IB} · get_earnings_insight`, ttm: PV.earningsTTM(quarters) };
+            ds.sources.push({ id: 'earn', label: 'Choraklik hisobot natijalari', provider: `${IB} · get_earnings_insight`, kind: 'connector', asOf, retrievedAt, note: `${quarters.length} ta chorak (${quarters.map((q) => q.fiscal || U.fmtDate(q.date)).join(', ')}); IBKR tayyorlagan sharh, ichida ${U.sum(quarters.map((q) => q.citations.length))} ta manba havolasi` });
+            // IBKR reytingi bor mavzular yangiliklar agentiga sanasi va manbasi bilan beriladi.
+            for (const q of quarters)
+              for (const t of q.themes)
+                if (t.text)
+                  ds.news.push({ date: q.created || q.date, source: `${IB} · earnings insight (${q.fiscal || 'chorak'})`, headline: `${t.name}: ${t.text}`.slice(0, 260), type: 'earnings', sentiment: t.rating === null ? null : t.rating * 0.6, sentimentSource: t.rating === null ? null : 'IBKR reytingi' });
+          }
+        }
       } catch (e) {
         ds.notes.push('Hisobot sharhlari olinmadi: ' + PV.mcpMessage(e));
+      }
+      // Foydalanuvchi qo‘shgan fundamental, makro va yangiliklar (manba + sana bilan) IBKR ma’lumotini to‘ldiradi.
+      if (inp && inp.extraTicker && String(inp.extraTicker).toUpperCase() !== String(req.ticker).toUpperCase()) {
+        const has = (inp.news || []).length || (inp.catalysts || []).length || (inp.fundamentals && Object.keys(inp.fundamentals).some((k) => U.isNum(inp.fundamentals[k])));
+        if (has) ds.notes.push(`“Qo‘shimcha ma’lumotlar” ${inp.extraTicker} uchun kiritilgan — ${req.ticker} tahliliga qo‘llanmadi.`);
+      } else PV.applyUserData(ds, inp, retrievedAt);
+      if (!ds.fundamentals && ds.earnings && ds.earnings.ttm) {
+        const t = ds.earnings.ttm;
+        const q0 = ds.earnings.quarters[0];
+        ds.fundamentals = { period: `TTM — ${t.periods.join(', ')} (IBKR hisobotlari)`, asOf: ds.earnings.asOf, source: `${IB} · get_earnings_insight`, revenueTTM: t.revenueTTM, epsTTM: t.epsTTM, revenueGrowth: U.isNum(q0.rev.yoy) ? q0.rev.yoy / 100 : undefined, derived: 'ibkr-earnings' };
       }
       return ds;
     },
